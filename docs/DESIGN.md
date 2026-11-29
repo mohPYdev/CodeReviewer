@@ -23,14 +23,14 @@ erDiagram
         string title
         string language
         text code
-        string review_status "not_reviewed | in_progress | reviewed | failed"
+        string review_status "queued | in_progress | reviewed | failed"
         datetime created_at
     }
     REVIEW {
         int id PK
         int snippet_id FK
         int requested_by FK
-        string status "pending | in_progress | completed | failed"
+        string status "queued | in_progress | completed | failed"
         string model
         string error
         datetime started_at
@@ -77,14 +77,10 @@ sequenceDiagram
 
     U->>FE: Create snippet
     FE->>API: POST /snippets
-    API->>DB: Insert snippet (not_reviewed)
+    API->>DB: Insert snippet + review (queued), one transaction
+    API-->>FE: 201 Created (snippet, review id)
 
-    U->>FE: Request review
-    FE->>API: POST /snippets/:id/reviews
-    API->>DB: Insert review, status in_progress
-    API-->>FE: 202 Accepted
-    API-)W: Enqueue review
-
+    W->>DB: Claim next queued review, status in_progress
     W->>C: Messages API (structured output)
     C-->>W: Findings JSON
     W->>DB: Validate, save findings, status reviewed / failed

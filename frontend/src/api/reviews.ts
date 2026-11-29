@@ -4,6 +4,8 @@ import type { ReviewSummary } from './snippets.ts';
 export type Severity = 'critical' | 'warning' | 'info';
 export type Category = 'bug' | 'security' | 'performance' | 'style';
 export type Resolution = 'open' | 'accepted' | 'dismissed';
+export type FindingSource = 'claude' | 'semgrep';
+export type AiVerdict = 'confirmed' | 'false_positive';
 
 export type Finding = {
   id: number;
@@ -20,6 +22,11 @@ export type Finding = {
   resolvedByName: string | null;
   createdAt: string;
   commentCount: number;
+  /** Raised by Claude's own review, or by Semgrep (and then judged by Claude). */
+  source: FindingSource;
+  ruleId: string | null;
+  aiVerdict: AiVerdict | null;
+  aiVerdictReason: string | null;
 };
 
 export type ReviewWithFindings = { review: ReviewSummary; findings: Finding[] };

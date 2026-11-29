@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import type { Finding, ReviewWithFindings } from '../api/reviews.ts';
 import type { ReviewSummary as ReviewInfo } from '../api/snippets.ts';
 import { formatDateTime } from '../snippets/display.ts';
 import { Avatar } from './Avatar.tsx';
-import { SEVERITY_LABELS, countBySeverity, plural } from './finding-display.ts';
-import { isReviewPending, useRequestReview } from './hooks.ts';
+import { SEVERITY_LABELS, countBySeverity, isRuledOut, lineLabel, plural, shortRuleName } from './finding-display.ts';
+import { isReviewPending, useRequestReview, useResolveFinding } from './hooks.ts';
 
 type Props = {
   snippetId: number;
@@ -26,6 +27,7 @@ export function ReviewSummary({ snippetId, latestReview, review, reviewError, ca
   const request = useRequestReview(snippetId);
   const status = review?.review.status ?? latestReview?.status;
   const pending = isReviewPending(status);
+  const run = review?.review.run ?? null;
 
   let headline: string;
   let body;
@@ -50,7 +52,7 @@ export function ReviewSummary({ snippetId, latestReview, review, reviewError, ca
     headline = 'Reviewing';
     body = (
       <p role="status" className="review-progress">
-        <span className="spinner" aria-hidden="true" /> Claude is reviewing this snippet…
+        <span className="spinner" aria-hidden="true" /> Running static analysis and Claude's review…
       </p>
     );
   } else if (status === 'failed') {
@@ -61,14 +63,23 @@ export function ReviewSummary({ snippetId, latestReview, review, reviewError, ca
       </p>
     );
   } else if (review) {
-    const open = review.findings.filter((f) => f.resolution === 'open').length;
-    headline = review.findings.length === 0 ? 'Approved' : 'Reviewed';
+    const visible = review.findings.filter((f) => !isRuledOut(f));
+    const open = visible.filter((f) => f.resolution === 'open').length;
+    headline = run?.aiError ? 'Static analysis only' : visible.length === 0 ? 'Approved' : 'Reviewed';
     body = (
-      <p role="status">
-        {review.findings.length === 0
-          ? 'Review complete: no issues found.'
-          : `Review complete: ${plural(review.findings.length, 'finding')} (${severitySummary(review.findings)}). ${open} open.`}
-      </p>
+      <>
+        {run?.aiError && (
+          <p role="alert" className="form-error">
+            <strong>AI review unavailable:</strong> {run.aiError} Showing static analysis results only.
+          </p>
+        )}
+        <p role="status">
+          {visible.length === 0
+            ? 'Review complete: no issues found.'
+            : `Review complete: ${plural(visible.length, 'finding')} (${severitySummary(visible)}). ${open} open.`}
+        </p>
+        <StaticAnalysisSummary review={review} />
+      </>
     );
   } else {
     headline = 'Loading review';
@@ -96,7 +107,11 @@ export function ReviewSummary({ snippetId, latestReview, review, reviewError, ca
               disabled={pending || request.isPending}
               onClick={() => request.mutate()}
             >
-              {request.isPending ? 'Requesting…' : status === 'failed' ? 'Retry review' : 'Re-run review'}
+              {request.isPending
+                ? 'Requesting…'
+                : status === 'failed' || run?.aiError
+                  ? 'Retry review'
+                  : 'Re-run review'}
             </button>
           )}
         </div>
@@ -108,5 +123,72 @@ export function ReviewSummary({ snippetId, latestReview, review, reviewError, ca
         )}
       </div>
     </section>
+  );
+}
+
+/** What Semgrep found and what Claude made of it, with the ruled-out results one click away. */
+function StaticAnalysisSummary({ review }: { review: ReviewWithFindings }) {
+  const [showRuledOut, setShowRuledOut] = useState(false);
+  const resolve = useResolveFinding(review.review.id);
+  const analysis = review.review.run?.staticAnalysis;
+  if (!analysis) return null;
+
+  if (analysis.status !== 'ok') {
+    return (
+      <p className="static-summary muted">
+        Static analysis {analysis.status === 'failed' ? 'failed' : 'not available for this language'}; Claude
+        reviewed the code on its own.
+      </p>
+    );
+  }
+
+  const fromSemgrep = review.findings.filter((f) => f.source === 'semgrep');
+  const confirmed = fromSemgrep.filter((f) => f.aiVerdict === 'confirmed').length;
+  const ruledOut = review.findings.filter(isRuledOut);
+  return (
+    <div className="static-summary">
+      <p className="muted">
+        Semgrep {analysis.version}: {plural(analysis.resultCount ?? 0, 'result')} · {confirmed} confirmed by Claude ·{' '}
+        {ruledOut.length} ruled out
+        {ruledOut.length > 0 && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="link-button"
+              aria-expanded={showRuledOut}
+              aria-controls="ruled-out-findings"
+              onClick={() => setShowRuledOut((open) => !open)}
+            >
+              {showRuledOut ? 'Hide' : 'Show'}
+            </button>
+          </>
+        )}
+      </p>
+      {showRuledOut && (
+        <ul id="ruled-out-findings" className="ruled-out-list" aria-label="Ruled out by Claude">
+          {ruledOut.map((finding) => (
+            <li key={finding.id}>
+              <div>
+                <code className="rule-id">{finding.ruleId ? shortRuleName(finding.ruleId) : 'semgrep'}</code>{' '}
+                <span className="muted">{lineLabel(finding)}</span>
+              </div>
+              <p>{finding.description}</p>
+              <p className="muted">
+                <strong>Claude:</strong> {finding.aiVerdictReason}
+              </p>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={resolve.isPending}
+                onClick={() => resolve.mutate({ id: finding.id, resolution: 'open' })}
+              >
+                Reopen
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

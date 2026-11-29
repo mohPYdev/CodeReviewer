@@ -805,3 +805,43 @@ a.button {
 
 .state-tab:last-child { border-right: none; }
 .state-tab[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+
+/* Static analysis (Semgrep) */
+.avatar-tool { background: #0e7c86; color: #fff; }
+.chip-source {
+  padding: 0 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+.thread-comment-static + .thread-comment-ai { border-top: 1px solid var(--border); }
+.rule-id {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.verdict { font-size: 0.75rem; font-weight: 600; }
+.verdict-confirmed { color: var(--success); }
+.verdict-false_positive { color: var(--muted); }
+.static-summary { margin-top: 0.5rem; font-size: 0.85rem; }
+.static-summary > p { margin: 0; }
+.ruled-out-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ruled-out-list li {
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+.ruled-out-list p { margin: 0.25rem 0; }
+.ruled-out-list .button { padding: 0.25rem 0.6rem; font-size: 0.8rem; }

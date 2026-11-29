@@ -8,6 +8,7 @@ import {
   SEVERITY_LABELS,
   findingCardId,
   lineLabel,
+  shortRuleName,
 } from './finding-display.ts';
 import { useResolveFinding } from './hooks.ts';
 
@@ -58,24 +59,55 @@ export function FindingCard({ finding, onClose, cardRef }: Props) {
         </button>
       </header>
 
-      <div className="thread-comment thread-comment-ai">
-        <Avatar name="Claude" ai />
-        <div className="thread-comment-main">
-          <div className="thread-comment-header">
-            <strong>Claude</strong>
-            <span className="bot-badge">AI</span>
-          </div>
-          <p className="thread-comment-body">{finding.description}</p>
-          {finding.suggestedFix && (
-            <div className="suggestion">
-              <div className="suggestion-header">Suggested change</div>
-              <pre>
-                <code>{finding.suggestedFix}</code>
-              </pre>
+      {finding.source === 'semgrep' ? (
+        <>
+          <div className="thread-comment thread-comment-static">
+            <Avatar name="Semgrep" tool />
+            <div className="thread-comment-main">
+              <div className="thread-comment-header">
+                <strong>Semgrep</strong>
+                <span className="bot-badge">Static analysis</span>
+              </div>
+              {finding.ruleId && (
+                <code className="rule-id" title={finding.ruleId}>
+                  {shortRuleName(finding.ruleId)}
+                </code>
+              )}
+              <p className="thread-comment-body">{finding.description}</p>
+              <Suggestion fix={finding.suggestedFix} />
             </div>
-          )}
+          </div>
+          <div className="thread-comment thread-comment-ai">
+            <Avatar name="Claude" ai />
+            <div className="thread-comment-main">
+              <div className="thread-comment-header">
+                <strong>Claude</strong>
+                <span className="bot-badge">AI</span>
+                {finding.aiVerdict && (
+                  <span className={`verdict verdict-${finding.aiVerdict}`}>
+                    {finding.aiVerdict === 'confirmed' ? 'Confirmed' : 'Judged a false positive'}
+                  </span>
+                )}
+              </div>
+              <p className="thread-comment-body">
+                {finding.aiVerdictReason ?? 'Not reviewed by Claude (the AI review was unavailable).'}
+              </p>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="thread-comment thread-comment-ai">
+          <Avatar name="Claude" ai />
+          <div className="thread-comment-main">
+            <div className="thread-comment-header">
+              <strong>Claude</strong>
+              <span className="bot-badge">AI</span>
+            </div>
+            <p className="thread-comment-body">{finding.description}</p>
+            <Suggestion fix={finding.suggestedFix} />
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="margin-card-actions">
         {resolved ? (
@@ -122,5 +154,17 @@ export function FindingCard({ finding, onClose, cardRef }: Props) {
 
       <ThreadReplies findingId={finding.id} reviewId={finding.reviewId} commentCount={finding.commentCount} />
     </section>
+  );
+}
+
+function Suggestion({ fix }: { fix: string | null }) {
+  if (!fix) return null;
+  return (
+    <div className="suggestion">
+      <div className="suggestion-header">Suggested change</div>
+      <pre>
+        <code>{fix}</code>
+      </pre>
+    </div>
   );
 }

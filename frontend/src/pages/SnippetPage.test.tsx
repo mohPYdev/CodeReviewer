@@ -40,6 +40,10 @@ function finding(overrides: Partial<Finding> = {}): Finding {
     resolvedByName: null,
     createdAt: '2026-11-29T10:00:09.000Z',
     commentCount: 0,
+    source: 'claude',
+    ruleId: null,
+    aiVerdict: null,
+    aiVerdictReason: null,
     ...overrides,
   };
 }
@@ -301,7 +305,7 @@ describe('snippet view: review summary', () => {
     signIn();
     serveSnippet({ latestReview: review({ status: 'in_progress', completedAt: null }) });
     renderApp('/snippets/5');
-    expect(await screen.findByRole('status')).toHaveTextContent('Claude is reviewing this snippet');
+    expect(await screen.findByRole('status')).toHaveTextContent("Running static analysis and Claude's review");
   });
 
   it('surfaces failures clearly and lets the owner retry', async () => {
@@ -479,5 +483,99 @@ describe('snippet view: open/closed state', () => {
 
     await user.click(within(card).getByRole('button', { name: 'Reopen' }));
     await waitFor(() => expect(badge()).toHaveTextContent('Open'));
+  });
+});
+
+describe('snippet view: static analysis (Semgrep)', () => {
+  const STATIC_RUN = {
+    promptVersion: 'review-v2',
+    durationMs: 8000,
+    aiError: null,
+    staticAnalysis: { status: 'ok' as const, tool: 'semgrep', version: '1.187.0', durationMs: 4000, resultCount: 2 },
+  };
+  const CONFIRMED = finding({
+    id: 200,
+    lineStart: 2,
+    lineEnd: 2,
+    source: 'semgrep',
+    ruleId: 'python.lang.security.audit.formatted-sql-query.formatted-sql-query',
+    description: 'Detected possible formatted SQL query.',
+    aiVerdict: 'confirmed',
+    aiVerdictReason: 'The username reaches the query unescaped.',
+    suggestedFix: null,
+  });
+  const RULED_OUT = finding({
+    id: 201,
+    lineStart: 4,
+    lineEnd: 4,
+    source: 'semgrep',
+    ruleId: 'python.lang.security.audit.eval-detected.eval-detected',
+    description: 'Detected the use of eval().',
+    aiVerdict: 'false_positive',
+    aiVerdictReason: 'The evaluated string is a constant.',
+    resolution: 'dismissed',
+    resolvedBy: null,
+    suggestedFix: null,
+  });
+
+  it('shows a confirmed Semgrep finding with Claude\'s verdict', async () => {
+    signIn();
+    serveSnippet({ latestReview: review({ run: STATIC_RUN }), findings: [CONFIRMED] });
+    const { user } = renderApp('/snippets/5');
+
+    const chip = await screen.findByRole('button', { name: /Critical bug finding, line 2, from Semgrep/ });
+    const card = await openFinding(user, chip.getAttribute('aria-label')!);
+    expect(within(card).getByText('Semgrep')).toBeInTheDocument();
+    expect(within(card).getByText('formatted-sql-query')).toBeInTheDocument();
+    expect(within(card).getByText('Detected possible formatted SQL query.')).toBeInTheDocument();
+    expect(within(card).getByText('Confirmed')).toBeInTheDocument();
+    expect(within(card).getByText('The username reaches the query unescaped.')).toBeInTheDocument();
+  });
+
+  it('lists results Claude ruled out in the summary, not beside the code, and can reopen them', async () => {
+    signIn();
+    const state = serveSnippet({ latestReview: review({ run: STATIC_RUN }), findings: [CONFIRMED, RULED_OUT] });
+    const { user } = renderApp('/snippets/5');
+
+    const summary = await screen.findByRole('region', { name: 'AI review' });
+    expect(await within(summary).findByText(/Semgrep 1\.187\.0: 2 results · 1 confirmed by Claude · 1 ruled out/)).toBeInTheDocument();
+    expect(within(summary).getByRole('status')).toHaveTextContent('Review complete: 1 finding (1 critical). 1 open.');
+    expect(screen.queryByRole('button', { name: /line 4/ })).not.toBeInTheDocument();
+
+    await user.click(within(summary).getByRole('button', { name: 'Show' }));
+    const list = within(summary).getByRole('list', { name: 'Ruled out by Claude' });
+    expect(within(list).getByText('eval-detected')).toBeInTheDocument();
+    expect(within(list).getByText('The evaluated string is a constant.')).toBeInTheDocument();
+
+    await user.click(within(list).getByRole('button', { name: 'Reopen' }));
+    await waitFor(() => expect(state.findings[1].resolution).toBe('open'));
+    expect(await screen.findByRole('button', { name: /line 4, from Semgrep/ })).toBeInTheDocument();
+  });
+
+  it('explains when the AI review was unavailable and only static results are shown', async () => {
+    signIn();
+    serveSnippet({
+      latestReview: review({ run: { ...STATIC_RUN, aiError: 'The AI service is busy. Please retry shortly.' } }),
+      findings: [{ ...CONFIRMED, aiVerdict: null, aiVerdictReason: null }],
+    });
+    const { user } = renderApp('/snippets/5');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'AI review unavailable: The AI service is busy. Please retry shortly. Showing static analysis results only.',
+    );
+    expect(screen.getByRole('button', { name: 'Retry review' })).toBeInTheDocument();
+    const card = await openFinding(user, /line 2, from Semgrep/);
+    expect(within(card).getByText(/Not reviewed by Claude/)).toBeInTheDocument();
+  });
+
+  it('says when static analysis did not run', async () => {
+    signIn();
+    serveSnippet({
+      latestReview: review({
+        run: { ...STATIC_RUN, staticAnalysis: { ...STATIC_RUN.staticAnalysis, status: 'skipped', resultCount: null } },
+      }),
+    });
+    renderApp('/snippets/5');
+    expect(await screen.findByText(/Static analysis not available for this language/)).toBeInTheDocument();
   });
 });

@@ -27,6 +27,22 @@ export type ReviewSummary = {
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
+  /** Null until the review has run. */
+  run?: ReviewRunDetails | null;
+};
+
+export type ReviewRunDetails = {
+  promptVersion: string | null;
+  durationMs: number;
+  /** Set when Claude failed and the review completed with static analysis only. */
+  aiError: string | null;
+  staticAnalysis: {
+    status: 'ok' | 'skipped' | 'failed';
+    tool: string | null;
+    version: string | null;
+    durationMs: number | null;
+    resultCount: number | null;
+  } | null;
 };
 
 export type SnippetDetail = SnippetSummary & {

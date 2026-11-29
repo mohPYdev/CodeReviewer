@@ -6,14 +6,27 @@ import { pinoHttp } from 'pino-http';
 import type { Config } from './config.ts';
 import type { DB } from './db/database.ts';
 import type { Logger } from './lib/logger.ts';
+import { requestContextMiddleware } from './lib/request-context.ts';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
+import { createRequireAuth } from './middleware/require-auth.ts';
+import { AuthRepository } from './modules/auth/auth.repository.ts';
+import { createAuthRouter } from './modules/auth/auth.routes.ts';
+import { AuthService } from './modules/auth/auth.service.ts';
 
 export type AppDeps = { config: Config; db: DB; logger: Logger };
 
 const REQUEST_ID_PATTERN = /^[\w-]{1,64}$/;
 
 /** Builds the Express app from injected dependencies so tests can supply their own. */
-export function createApp({ db, logger }: AppDeps): express.Express {
+export function createApp({ config, db, logger }: AppDeps): express.Express {
+  const authService = new AuthService({
+    repository: new AuthRepository(db),
+    logger,
+    sessionTtlMs: config.session.ttlMs,
+    scryptParams: config.passwordHashing,
+  });
+  const requireAuth = createRequireAuth(authService);
+
   const app = express();
 
   // Behind the Vite dev proxy / Docker network: trust private-range proxies for client IPs.
@@ -44,6 +57,7 @@ export function createApp({ db, logger }: AppDeps): express.Express {
         res.locals?.errorCode ? { errorCode: res.locals.errorCode } : {},
     }),
   );
+  app.use(requestContextMiddleware);
   app.use(express.json({ limit: '200kb' }));
   app.use(cookieParser());
 
@@ -51,6 +65,8 @@ export function createApp({ db, logger }: AppDeps): express.Express {
     db.prepare('SELECT 1').get();
     res.json({ status: 'ok' });
   });
+
+  app.use('/api/auth', createAuthRouter({ authService, requireAuth, config }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

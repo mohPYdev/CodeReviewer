@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_SCRYPT_PARAMS, type ScryptParams } from './modules/auth/password.ts';
 
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 
@@ -22,6 +23,7 @@ export type Config = {
   logLevel: string;
   session: { ttlMs: number; cookieSecure: boolean };
   authRateLimit: { max: number; windowMs: number };
+  passwordHashing: ScryptParams;
 };
 
 /** Parses and validates environment variables. Fails fast on invalid configuration. */
@@ -44,5 +46,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       max: e.AUTH_RATE_LIMIT_MAX,
       windowMs: e.AUTH_RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
     },
+    passwordHashing: DEFAULT_SCRYPT_PARAMS,
   };
 }

@@ -1,4 +1,5 @@
 import { pino, type DestinationStream, type Logger } from 'pino';
+import { getRequestContext } from './request-context.ts';
 
 export type { Logger };
 
@@ -19,6 +20,8 @@ export function createLogger(
   const base = {
     level: options.level,
     redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
+    // Tag every line logged during a request (including from services) with reqId/userId.
+    mixin: () => ({ ...getRequestContext() }),
   };
   if (destination) return pino(base, destination);
   if (options.pretty) {

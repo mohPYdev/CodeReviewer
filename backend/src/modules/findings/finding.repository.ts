@@ -13,12 +13,15 @@ type FindingRow = {
   resolution: FindingResolution;
   resolved_by: number | null;
   resolved_at: string | null;
+  resolved_by_name: string | null;
   created_at: string;
   comment_count: number;
 };
 
 const SELECT_FINDING = `
-  SELECT f.*, (SELECT COUNT(*) FROM comments c WHERE c.finding_id = f.id) AS comment_count
+  SELECT f.*,
+         (SELECT COUNT(*) FROM comments c WHERE c.finding_id = f.id) AS comment_count,
+         (SELECT u.display_name FROM users u WHERE u.id = f.resolved_by) AS resolved_by_name
   FROM findings f`;
 
 function toFinding(row: FindingRow): Finding {
@@ -34,6 +37,7 @@ function toFinding(row: FindingRow): Finding {
     resolution: row.resolution,
     resolvedBy: row.resolved_by,
     resolvedAt: row.resolved_at,
+    resolvedByName: row.resolved_by_name,
     createdAt: row.created_at,
     commentCount: row.comment_count,
   };
@@ -68,19 +72,6 @@ export class FindingRepository {
       | FindingRow
       | undefined;
     return row ? toFinding(row) : undefined;
-  }
-
-  /** The owner of the snippet a finding belongs to (who may resolve it). */
-  findSnippetOwnerId(findingId: number): number | undefined {
-    return this.#db
-      .prepare(
-        `SELECT s.owner_id FROM findings f
-         JOIN reviews r ON r.id = f.review_id
-         JOIN snippets s ON s.id = r.snippet_id
-         WHERE f.id = ?`,
-      )
-      .pluck()
-      .get(findingId) as number | undefined;
   }
 
   /** Reopening clears who resolved it and when. */

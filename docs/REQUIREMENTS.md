@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Source** | Gitar Take-Home Eng Interview Assignment (`docs/`) |
-| **Status** | Draft v1.3 — reviews auto-queued on snippet creation |
+| **Status** | Draft v1.4 — any user can triage findings |
 | **Effort budget** | 6–8 hours |
 
 ## 1. Purpose
@@ -18,7 +18,7 @@ A multi-user web application where authenticated users submit ad-hoc code snippe
 
 **Assumptions**
 - All authenticated users can view all snippets, reviews, and threads (shared workspace).
-- Only a snippet's owner can re-run reviews and accept/dismiss its findings; any authenticated user can comment.
+- Only a snippet's owner can re-run its reviews. Any authenticated user can accept/dismiss findings (recorded and shown) and comment.
 
 ## 3. Domain Model
 
@@ -138,7 +138,7 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 ## 9. Acceptance Criteria
 
 - [ ] Unauthenticated access redirects to login; register, login, and logout work.
-- [ ] A non-owner cannot re-run a review or resolve findings (UI hidden, API returns 403).
+- [ ] A non-owner cannot re-run a review (UI hidden, API returns 403); any user can resolve findings, and the resolver is shown.
 - [ ] Two users can comment on the same finding's thread; comments persist and show author and time, anchored to the finding's lines.
 - [ ] A user cannot edit or delete another user's comment.
 - [ ] Creating a snippet queues a review with no extra action; the dashboard shows it as not yet reviewed / in progress.

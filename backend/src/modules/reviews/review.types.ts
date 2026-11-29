@@ -34,6 +34,8 @@ export type Finding = {
   resolution: FindingResolution;
   resolvedBy: number | null;
   resolvedAt: string | null;
+  /** Display name of whoever accepted/dismissed it. */
+  resolvedByName: string | null;
   createdAt: string;
   /** Size of the finding's discussion thread. */
   commentCount: number;

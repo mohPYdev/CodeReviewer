@@ -1,10 +1,74 @@
+import cookieParser from 'cookie-parser';
 import express from 'express';
-import { db } from './db.ts';
+import helmet from 'helmet';
+import { randomUUID } from 'node:crypto';
+import { pinoHttp } from 'pino-http';
+import type { Config } from './config.ts';
+import type { DB } from './db/database.ts';
+import type { Logger } from './lib/logger.ts';
+import { requestContextMiddleware } from './lib/request-context.ts';
+import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
+import { createRequireAuth } from './middleware/require-auth.ts';
+import { AuthRepository } from './modules/auth/auth.repository.ts';
+import { createAuthRouter } from './modules/auth/auth.routes.ts';
+import { AuthService } from './modules/auth/auth.service.ts';
 
-export const app = express();
-app.use(express.json());
+export type AppDeps = { config: Config; db: DB; logger: Logger };
 
-app.get('/api/health', (_req, res) => {
-  db.prepare('SELECT 1').get();
-  res.json({ status: 'ok' });
-});
+const REQUEST_ID_PATTERN = /^[\w-]{1,64}$/;
+
+/** Builds the Express app from injected dependencies so tests can supply their own. */
+export function createApp({ config, db, logger }: AppDeps): express.Express {
+  const authService = new AuthService({
+    repository: new AuthRepository(db),
+    logger,
+    sessionTtlMs: config.session.ttlMs,
+    scryptParams: config.passwordHashing,
+  });
+  const requireAuth = createRequireAuth(authService);
+
+  const app = express();
+
+  // Behind the Vite dev proxy / Docker network: trust private-range proxies for client IPs.
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  app.use(helmet());
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req, res) => {
+        const incoming = req.headers['x-request-id'];
+        const id =
+          typeof incoming === 'string' && REQUEST_ID_PATTERN.test(incoming) ? incoming : randomUUID();
+        res.setHeader('x-request-id', id);
+        return id;
+      },
+      customLogLevel: (_req, res, err) => {
+        if (err || res.statusCode >= 500) return 'error';
+        if (res.statusCode >= 400) return 'warn';
+        return 'info';
+      },
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // Keep request logs compact; headers (and their secrets) are not logged.
+      serializers: {
+        req: (req) => ({ id: req.id, method: req.method, url: req.url, ip: req.remoteAddress }),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+      customProps: (_req, res) =>
+        res.locals?.errorCode ? { errorCode: res.locals.errorCode } : {},
+    }),
+  );
+  app.use(requestContextMiddleware);
+  app.use(express.json({ limit: '200kb' }));
+  app.use(cookieParser());
+
+  app.get('/api/health', (_req, res) => {
+    db.prepare('SELECT 1').get();
+    res.json({ status: 'ok' });
+  });
+
+  app.use('/api/auth', createAuthRouter({ authService, requireAuth, config }));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

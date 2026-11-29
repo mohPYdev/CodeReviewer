@@ -11,6 +11,8 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
+  // pretty: human-readable (development). json: one JSON object per line, for log collectors.
+  LOG_FORMAT: z.enum(['pretty', 'json']).optional(),
   SESSION_TTL_HOURS: z.coerce.number().positive().default(24 * 7),
   COOKIE_SECURE: booleanString.optional(),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
@@ -36,6 +38,7 @@ export type Config = {
   port: number;
   databasePath: string;
   logLevel: string;
+  logFormat: 'pretty' | 'json';
   session: { ttlMs: number; cookieSecure: boolean };
   authRateLimit: { max: number; windowMs: number };
   passwordHashing: ScryptParams;
@@ -62,6 +65,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: e.PORT,
     databasePath: e.DATABASE_PATH,
     logLevel: e.LOG_LEVEL,
+    logFormat: e.LOG_FORMAT ?? (e.NODE_ENV === 'development' ? 'pretty' : 'json'),
     session: {
       ttlMs: e.SESSION_TTL_HOURS * 60 * 60 * 1000,
       cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',

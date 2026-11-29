@@ -13,7 +13,7 @@ docker compose up --build
 
 Open http://localhost:5173. After changing dependencies, run `docker compose up --build -V` to refresh `node_modules` volumes.
 
-Run backend tests: `docker compose exec backend npm test`
+Run tests: `docker compose exec backend npm test` and `docker compose exec frontend npm test`
 
 ## Architecture
 

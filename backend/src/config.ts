@@ -26,6 +26,9 @@ const envSchema = z.object({
   CLAUDE_MAX_RETRIES: z.coerce.number().int().min(0).default(2),
   REVIEW_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
   REVIEW_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  // Number of reverse proxies in front of the API (the Vite dev proxy = 1). Only that many
+  // X-Forwarded-For hops are trusted, so clients can't spoof their IP past rate limits.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
 });
 
 export type Config = {
@@ -44,6 +47,7 @@ export type Config = {
     maxRetries: number;
   };
   reviewWorker: { pollIntervalMs: number; concurrency: number };
+  trustProxyHops: number;
 };
 
 /** Parses and validates environment variables. Fails fast on invalid configuration. */
@@ -78,5 +82,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       pollIntervalMs: e.REVIEW_POLL_INTERVAL_MS,
       concurrency: e.REVIEW_CONCURRENCY,
     },
+    trustProxyHops: e.TRUST_PROXY_HOPS,
   };
 }

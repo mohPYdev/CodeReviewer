@@ -65,8 +65,8 @@ export function createApp({ config, db, logger, onReviewQueued }: AppDeps): expr
 
   const app = express();
 
-  // Behind the Vite dev proxy / Docker network: trust private-range proxies for client IPs.
-  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  // Trust exactly the configured number of proxy hops for the client IP (req.ip).
+  app.set('trust proxy', config.trustProxyHops);
   app.use(helmet());
   app.use(
     pinoHttp({
@@ -86,7 +86,13 @@ export function createApp({ config, db, logger, onReviewQueued }: AppDeps): expr
       autoLogging: { ignore: (req) => req.url === '/api/health' },
       // Keep request logs compact; headers (and their secrets) are not logged.
       serializers: {
-        req: (req) => ({ id: req.id, method: req.method, url: req.url, ip: req.remoteAddress }),
+        // Express's req.ip honours 'trust proxy' (X-Forwarded-For); remoteAddress is the proxy.
+        req: (req) => ({
+          id: req.id,
+          method: req.method,
+          url: req.url,
+          ip: (req.raw as { ip?: string }).ip ?? req.remoteAddress,
+        }),
         res: (res) => ({ statusCode: res.statusCode }),
       },
       customProps: (_req, res) =>

@@ -1,20 +1,25 @@
-import { useEffect, useState } from 'react'
+import { Route, Routes } from 'react-router';
+import { GuestOnly, RequireAuth } from './auth/route-guards.tsx';
+import { AppLayout } from './components/AppLayout.tsx';
+import { HomePage } from './pages/HomePage.tsx';
+import { LoginPage } from './pages/LoginPage.tsx';
+import { NotFoundPage } from './pages/NotFoundPage.tsx';
+import { SignupPage } from './pages/SignupPage.tsx';
 
-type ApiStatus = 'checking' | 'ok' | 'unreachable'
-
-export default function App() {
-  const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => setApiStatus(res.ok ? 'ok' : 'unreachable'))
-      .catch(() => setApiStatus('unreachable'))
-  }, [])
-
+/** Route table. Providers (router, query client, auth) are set up by the caller. */
+export function App() {
   return (
-    <main>
-      <h1>Code Snippet Reviewer</h1>
-      <p>API status: {apiStatus}</p>
-    </main>
-  )
+    <Routes>
+      <Route element={<GuestOnly />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+      </Route>
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
+          <Route index element={<HomePage />} />
+        </Route>
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
 }

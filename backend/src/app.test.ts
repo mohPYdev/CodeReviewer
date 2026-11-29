@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import request from 'supertest';
-import { createTestContext } from './test/helpers.ts';
+import { createTestContext, parseLogs } from './test/helpers.ts';
 
 describe('app', () => {
   it('reports health', async () => {
@@ -36,6 +36,16 @@ describe('app', () => {
 
     const rejected = await request(app).get('/api/health').set('X-Request-Id', 'bad id!');
     assert.notEqual(rejected.headers['x-request-id'], 'bad id!');
+  });
+
+  it('logs the client IP from the trusted proxy hop and ignores spoofed entries', async () => {
+    const { app, logs } = createTestContext(); // trusts 1 hop by default
+    await request(app)
+      .get('/api/nope')
+      .set('X-Forwarded-For', '203.0.113.9, 198.51.100.7') // client-forged, then added by proxy
+      .expect(404);
+    const entry = parseLogs(logs).find((l) => l.msg === 'request completed');
+    assert.equal((entry?.req as { ip: string }).ip, '198.51.100.7');
   });
 
   it('hides internal error details from clients and logs them', async () => {

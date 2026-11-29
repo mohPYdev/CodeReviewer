@@ -1,5 +1,5 @@
 import type { DB } from '../../db/database.ts';
-import type { Finding, FindingDraft, FindingResolution } from '../reviews/review.types.ts';
+import type { AiVerdict, Finding, FindingResolution, FindingSource, NewFinding } from '../reviews/review.types.ts';
 
 type FindingRow = {
   id: number;
@@ -16,6 +16,10 @@ type FindingRow = {
   resolved_by_name: string | null;
   created_at: string;
   comment_count: number;
+  source: FindingSource;
+  rule_id: string | null;
+  ai_verdict: AiVerdict | null;
+  ai_verdict_reason: string | null;
 };
 
 const SELECT_FINDING = `
@@ -40,6 +44,10 @@ function toFinding(row: FindingRow): Finding {
     resolvedByName: row.resolved_by_name,
     createdAt: row.created_at,
     commentCount: row.comment_count,
+    source: row.source,
+    ruleId: row.rule_id,
+    aiVerdict: row.ai_verdict,
+    aiVerdictReason: row.ai_verdict_reason,
   };
 }
 
@@ -50,13 +58,34 @@ export class FindingRepository {
     this.#db = db;
   }
 
-  /** Callers wrap this in a transaction with the review's status change. */
-  insertMany(reviewId: number, drafts: FindingDraft[]): void {
+  /**
+   * Callers wrap this in a transaction with the review's status change. Findings that start
+   * dismissed (static results Claude ruled out) have no resolver, so a person can reopen them.
+   */
+  insertMany(reviewId: number, findings: NewFinding[], now: Date): void {
     const insert = this.#db.prepare(
-      `INSERT INTO findings (review_id, line_start, line_end, severity, category, description, suggested_fix)
-       VALUES (@reviewId, @lineStart, @lineEnd, @severity, @category, @description, @suggestedFix)`,
+      `INSERT INTO findings (review_id, line_start, line_end, severity, category, description,
+         suggested_fix, source, rule_id, ai_verdict, ai_verdict_reason, resolution, resolved_at)
+       VALUES (@reviewId, @lineStart, @lineEnd, @severity, @category, @description,
+         @suggestedFix, @source, @ruleId, @aiVerdict, @aiVerdictReason, @resolution, @resolvedAt)`,
     );
-    for (const draft of drafts) insert.run({ reviewId, ...draft });
+    for (const finding of findings) {
+      insert.run({
+        reviewId,
+        lineStart: finding.lineStart,
+        lineEnd: finding.lineEnd,
+        severity: finding.severity,
+        category: finding.category,
+        description: finding.description,
+        suggestedFix: finding.suggestedFix,
+        source: finding.source,
+        ruleId: finding.ruleId,
+        aiVerdict: finding.aiVerdict,
+        aiVerdictReason: finding.aiVerdictReason,
+        resolution: finding.resolution,
+        resolvedAt: finding.resolution === 'open' ? null : now.toISOString(),
+      });
+    }
   }
 
   /** Ordered by position in the code so the UI can render them alongside it. */

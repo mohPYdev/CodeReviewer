@@ -19,6 +19,19 @@ export const RESOLUTION_LABELS: Record<Resolution, string> = {
   dismissed: 'Dismissed',
 };
 
+/**
+ * A Semgrep result Claude judged a false positive that no person has reopened or triaged.
+ * Shown in the review summary rather than beside the code.
+ */
+export function isRuledOut(finding: Finding): boolean {
+  return finding.aiVerdict === 'false_positive' && finding.resolution === 'dismissed' && finding.resolvedBy === null;
+}
+
+/** Short rule name for display: the last segment of a Semgrep rule id. */
+export function shortRuleName(ruleId: string): string {
+  return ruleId.split('.').at(-1) ?? ruleId;
+}
+
 /** DOM ids used to scroll between the code and the findings list. */
 export function lineElementId(line: number): string {
   return `L${line}`;

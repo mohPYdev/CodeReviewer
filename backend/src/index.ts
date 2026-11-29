@@ -6,6 +6,7 @@ import { ClaudeReviewAnalyzer } from './modules/reviews/claude/claude-analyzer.t
 import { FindingRepository } from './modules/findings/finding.repository.ts';
 import { ReviewRepository } from './modules/reviews/review.repository.ts';
 import { ReviewWorker } from './modules/reviews/review-worker.ts';
+import { SemgrepAnalyzer } from './modules/reviews/static/semgrep-analyzer.ts';
 import { SnippetRepository } from './modules/snippets/snippet.repository.ts';
 
 const config = loadConfig();
@@ -24,6 +25,7 @@ const worker = new ReviewWorker({
   findings: new FindingRepository(db),
   snippets: new SnippetRepository(db),
   analyzer: new ClaudeReviewAnalyzer({ ...config.claude, logger }),
+  staticAnalyzer: new SemgrepAnalyzer({ logger, ...config.semgrep }),
   logger,
   ...config.reviewWorker,
 });

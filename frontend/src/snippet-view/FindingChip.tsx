@@ -22,6 +22,7 @@ export function FindingChip({ finding, onOpen, onHighlight }: Props) {
   const label = [
     `${SEVERITY_LABELS[finding.severity]} ${CATEGORY_LABELS[finding.category].toLowerCase()} finding`,
     lineLabel(finding).toLowerCase(),
+    finding.source === 'semgrep' && 'from Semgrep',
     finding.commentCount > 0 && plural(finding.commentCount, 'reply'),
     resolved && RESOLUTION_LABELS[finding.resolution].toLowerCase(),
   ]
@@ -46,6 +47,11 @@ export function FindingChip({ finding, onOpen, onHighlight }: Props) {
       <span className="chip-severity">{SEVERITY_LABELS[finding.severity]}</span>
       <span className="chip-category">{CATEGORY_LABELS[finding.category]}</span>
       <span className="chip-lines">{shortLineLabel(finding)}</span>
+      {finding.source === 'semgrep' && (
+        <span className="chip-source" aria-hidden="true" title="Found by Semgrep">
+          Semgrep
+        </span>
+      )}
       {finding.commentCount > 0 && (
         <span className="chip-replies" aria-hidden="true">
           💬 {finding.commentCount}

@@ -50,6 +50,10 @@ erDiagram
         string resolution "open | accepted | dismissed"
         int resolved_by FK
         datetime resolved_at
+        string source "claude | semgrep"
+        string rule_id
+        string ai_verdict "confirmed | false_positive"
+        text ai_verdict_reason
         datetime created_at
     }
     COMMENT {

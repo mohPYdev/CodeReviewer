@@ -5,7 +5,7 @@ import { useAuth } from '../auth/auth-context.ts';
 import { CodeView } from '../snippet-view/CodeView.tsx';
 import { ReviewMargin } from '../snippet-view/ReviewMargin.tsx';
 import { ReviewSummary } from '../snippet-view/ReviewSummary.tsx';
-import { plural } from '../snippet-view/finding-display.ts';
+import { isRuledOut, plural } from '../snippet-view/finding-display.ts';
 import { useReview, useSnippet } from '../snippet-view/hooks.ts';
 import { StateBadge } from '../snippets/StateBadge.tsx';
 import { StatusBadge } from '../snippets/StatusBadge.tsx';
@@ -46,7 +46,9 @@ export function SnippetPage() {
   const data = snippet.data;
   const isOwner = user?.id === data.owner.id;
   // Findings belong to the latest review; hide them while a newer review is still running.
-  const findings = review.data?.review.status === 'completed' ? review.data.findings : [];
+  // Static results Claude ruled out are listed in the summary, not beside the code.
+  const findings =
+    review.data?.review.status === 'completed' ? review.data.findings.filter((f) => !isRuledOut(f)) : [];
   const openCount = findings.filter((f) => f.resolution === 'open').length;
 
   return (

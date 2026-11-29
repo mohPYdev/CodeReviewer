@@ -41,8 +41,17 @@ Each review's run details (prompt version, model, tokens, timings, stop reason) 
 | Backend | Node.js 24 + Express (TypeScript run directly, nodemon) |
 | Database | SQLite (`better-sqlite3`) on a Docker volume |
 | AI | Claude (`@anthropic-ai/sdk`, structured outputs) |
+| Static analysis | Semgrep 1.187.0 with a pinned `p/default` ruleset ([backend/semgrep](backend/semgrep/README.md)) |
 
 Data model and main flow: [docs/DESIGN.md](docs/DESIGN.md).
+
+**Review pipeline.** Each review runs Semgrep first: deterministic, a pinned ruleset, filtered to the snippet's language. One Claude call then gets the code plus Semgrep's results (S1…Sn). It must return a verdict for each result (`confirmed` or `false_positive`, with a reason) as well as its own findings. The two are merged in code:
+- Confirmed results stay visible.
+- Results Claude ruled out are hidden behind "ruled out" in the review summary, and anyone can reopen them.
+- Results Claude gave no verdict for are kept.
+- Several rules flagging the same issue collapse into one finding, and Claude's own duplicates are dropped.
+
+If Claude fails, the review still completes with Semgrep's results and says so. Every run records the prompt version, the Semgrep version and the ruleset hash.
 
 ### Data model rationale
 

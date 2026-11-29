@@ -28,6 +28,9 @@ const envSchema = z.object({
   CLAUDE_MAX_RETRIES: z.coerce.number().int().min(0).default(2),
   REVIEW_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
   REVIEW_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  // Per-language Semgrep rules generated at image build (see semgrep/split_rules.py).
+  SEMGREP_RULES_DIR: z.string().min(1).default('/opt/semgrep-rules'),
+  SEMGREP_TIMEOUT_SECONDS: z.coerce.number().positive().default(60),
   // Number of reverse proxies in front of the API (the Vite dev proxy = 1). Only that many
   // X-Forwarded-For hops are trusted, so clients can't spoof their IP past rate limits.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
@@ -50,6 +53,7 @@ export type Config = {
     maxRetries: number;
   };
   reviewWorker: { pollIntervalMs: number; concurrency: number };
+  semgrep: { rulesDir: string; timeoutMs: number };
   trustProxyHops: number;
 };
 
@@ -87,5 +91,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       concurrency: e.REVIEW_CONCURRENCY,
     },
     trustProxyHops: e.TRUST_PROXY_HOPS,
+    semgrep: { rulesDir: e.SEMGREP_RULES_DIR, timeoutMs: e.SEMGREP_TIMEOUT_SECONDS * 1000 },
   };
 }

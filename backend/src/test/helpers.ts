@@ -16,6 +16,7 @@ import type {
   FindingDraft,
   ReviewAnalyzer,
 } from '../modules/reviews/review.types.ts';
+import type { StaticAnalysisOutcome, StaticAnalyzer } from '../modules/reviews/static/static-analysis.types.ts';
 import { SnippetRepository } from '../modules/snippets/snippet.repository.ts';
 
 /** Builds an app backed by a fresh in-memory database, capturing log lines for assertions. */
@@ -85,11 +86,25 @@ export class FakeAnalyzer implements ReviewAnalyzer {
   }
 }
 
+/** Scriptable stand-in for Semgrep. Skips by default, so tests opt in to static results. */
+export class FakeStaticAnalyzer implements StaticAnalyzer {
+  readonly calls: Array<{ language: string; code: string }> = [];
+  handler: (input: { language: string; code: string }) => Promise<StaticAnalysisOutcome> = async () => ({
+    status: 'skipped',
+    reason: 'fake',
+  });
+
+  analyze(input: { language: string; code: string }): Promise<StaticAnalysisOutcome> {
+    this.calls.push(input);
+    return this.handler(input);
+  }
+}
+
 /** A review worker over the test context's database. */
 export function createTestWorker(
   ctx: ReturnType<typeof createTestContext>,
   analyzer: ReviewAnalyzer,
-  overrides: { concurrency?: number; pollIntervalMs?: number } = {},
+  overrides: { concurrency?: number; pollIntervalMs?: number; staticAnalyzer?: StaticAnalyzer } = {},
 ): ReviewWorker {
   return new ReviewWorker({
     db: ctx.db,
@@ -97,6 +112,7 @@ export function createTestWorker(
     findings: new FindingRepository(ctx.db),
     snippets: new SnippetRepository(ctx.db),
     analyzer,
+    staticAnalyzer: overrides.staticAnalyzer ?? new FakeStaticAnalyzer(),
     logger: ctx.logger,
     pollIntervalMs: overrides.pollIntervalMs ?? 60_000,
     concurrency: overrides.concurrency ?? 2,

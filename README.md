@@ -4,15 +4,22 @@ Submit code snippets, get AI-powered review findings from Claude, then accept, d
 
 ## Setup
 
-_TBD — single command to run the app locally._
+Requires Docker.
+
+```sh
+cp .env.example .env   # add your ANTHROPIC_API_KEY
+docker compose up --build
+```
+
+Open http://localhost:8080.
 
 ## Architecture
 
 | Layer | Choice |
 |---|---|
-| Frontend | React |
-| Backend | Node.js |
-| Database | SQLite |
+| Frontend | React + Vite, served by nginx (proxies `/api`) |
+| Backend | Node.js 24 + Express (TypeScript, run directly) |
+| Database | SQLite (`better-sqlite3`) on a Docker volume |
 | AI | Claude (`@anthropic-ai/sdk`, structured outputs) |
 
 Data model and main flow: [docs/DESIGN.md](docs/DESIGN.md). _TBD — rationale._

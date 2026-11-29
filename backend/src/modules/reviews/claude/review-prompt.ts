@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { FINDING_CATEGORIES, FINDING_SEVERITIES, type AnalysisInput } from '../review.types.ts';
 
+/**
+ * Bump whenever the system prompt, user message format, or output schema changes, so stored
+ * reviews can be grouped and compared by the prompt that produced them.
+ */
+export const PROMPT_VERSION = 'review-v1';
+
 export const MAX_REPORTED_FINDINGS = 20;
 
 /** Kept constant (no per-request data) so it stays cacheable and auditable. */

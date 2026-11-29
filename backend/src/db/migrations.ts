@@ -109,4 +109,27 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_comments_finding_id ON comments(finding_id, id);
     `,
   },
+  {
+    id: 5,
+    name: 'add_review_run_details',
+    // Durable audit trail of each model call, so reviews can be traced, compared, and replayed
+    // without relying on (ephemeral) logs.
+    sql: `
+      ALTER TABLE reviews ADD COLUMN prompt_version TEXT;
+      ALTER TABLE reviews ADD COLUMN prompt_hash TEXT;
+      ALTER TABLE reviews ADD COLUMN requested_model TEXT;
+      ALTER TABLE reviews ADD COLUMN effort TEXT;
+      ALTER TABLE reviews ADD COLUMN stop_reason TEXT;
+      ALTER TABLE reviews ADD COLUMN fallback_used INTEGER;
+      ALTER TABLE reviews ADD COLUMN message_id TEXT;
+      ALTER TABLE reviews ADD COLUMN request_id TEXT;
+      ALTER TABLE reviews ADD COLUMN input_tokens INTEGER;
+      ALTER TABLE reviews ADD COLUMN output_tokens INTEGER;
+      ALTER TABLE reviews ADD COLUMN duration_ms INTEGER;
+      ALTER TABLE reviews ADD COLUMN dropped_findings INTEGER;
+      ALTER TABLE reviews ADD COLUMN error_kind TEXT;
+      -- Model output exactly as parsed, before validation/clamping (for audits and evals).
+      ALTER TABLE reviews ADD COLUMN raw_output TEXT;
+    `,
+  },
 ];

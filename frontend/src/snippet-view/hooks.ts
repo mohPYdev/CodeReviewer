@@ -73,6 +73,8 @@ export function useResolveFinding(reviewId: number) {
     mutationFn: ({ id, resolution }: { id: number; resolution: Resolution }) =>
       resolveFinding(id, resolution),
     onSuccess: (finding) => {
+      // The snippet's open/closed state and open-finding count may have changed.
+      void queryClient.invalidateQueries({ queryKey: snippetKeys.all });
       queryClient.setQueryData<ReviewWithFindings>(reviewKeys.detail(reviewId), (current) =>
         current && {
           ...current,

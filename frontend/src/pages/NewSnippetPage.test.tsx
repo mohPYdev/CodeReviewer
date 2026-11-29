@@ -11,6 +11,8 @@ const CREATED: SnippetDetail = {
   language: 'python',
   lineCount: 2,
   reviewStatus: 'queued',
+  state: 'open',
+  openFindingCount: 0,
   createdAt: '2026-11-29T10:00:00.000Z',
   owner: { id: TEST_USER.id, displayName: TEST_USER.displayName },
   code: 'def div(a, b):\n    return a / b',

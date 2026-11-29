@@ -17,6 +17,7 @@ function okResponse(overrides: Record<string, unknown> = {}) {
     stop_details: null,
     usage: { input_tokens: 120, output_tokens: 40 },
     parsed_output: {
+      static_verdicts: [{ id: 'S1', verdict: 'false_positive', reason: 'Constant input.' }],
       findings: [
         {
           line_start: 2,
@@ -95,6 +96,7 @@ describe('ClaudeReviewAnalyzer', () => {
     assert.deepEqual(result, {
       model: 'claude-opus-5-5',
       meta: result.meta,
+      staticVerdicts: [{ id: 'S1', verdict: 'false_positive', reason: 'Constant input.' }],
       findings: [
         {
           lineStart: 2,
@@ -156,6 +158,41 @@ describe('ClaudeReviewAnalyzer', () => {
 
   it('fingerprints the prompt and schema', () => {
     assert.match(PROMPT_HASH, /^[0-9a-f]{64}$/);
+  });
+
+  it('gives Claude the static results to judge', async () => {
+    const { client, calls } = stubClient(async () => okResponse());
+    await analyzer(client).analyze({
+      ...INPUT,
+      staticAnalysis: {
+        available: true,
+        results: [
+          {
+            id: 'S1',
+            ruleId: 'python.lang.security.audit.eval-detected',
+            lineStart: 2,
+            lineEnd: 2,
+            severity: 'warning',
+            category: 'security',
+            message: 'Detected the use of eval().',
+            cwe: ['CWE-95'],
+            suggestedFix: null,
+          },
+        ],
+      },
+    });
+    const [message] = calls[0].messages as Array<{ content: string }>;
+    assert.match(
+      message.content,
+      /<static_analysis tool="semgrep">\nS1 \| line 2 \| python\.lang\.security\.audit\.eval-detected \| warning \| CWE-95 \| Detected the use of eval\(\)\.\n<\/static_analysis>/,
+    );
+  });
+
+  it('tells Claude when static analysis is unavailable', async () => {
+    const { client, calls } = stubClient(async () => okResponse());
+    await analyzer(client).analyze(INPUT);
+    const [message] = calls[0].messages as Array<{ content: string }>;
+    assert.match(message.content, /Not available for this snippet/);
   });
 
   it('tells the model to treat the snippet as untrusted data', () => {

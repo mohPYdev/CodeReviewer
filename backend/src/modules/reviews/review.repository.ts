@@ -24,12 +24,21 @@ type ReviewRow = {
   duration_ms: number | null;
   dropped_findings: number | null;
   error_kind: string | null;
+  ai_error: string | null;
+  static_status: string | null;
+  static_tool: string | null;
+  static_version: string | null;
+  static_ruleset_version: string | null;
+  static_duration_ms: number | null;
+  static_result_count: number | null;
 };
 
 // raw_output is deliberately excluded: it is for audits and evals, not API responses.
 const COLUMNS = `id, snippet_id, requested_by, status, model, error, created_at, started_at, completed_at,
   prompt_version, prompt_hash, requested_model, effort, stop_reason, fallback_used, message_id,
-  request_id, input_tokens, output_tokens, duration_ms, dropped_findings, error_kind`;
+  request_id, input_tokens, output_tokens, duration_ms, dropped_findings, error_kind, ai_error,
+  static_status, static_tool, static_version, static_ruleset_version, static_duration_ms,
+  static_result_count`;
 
 function toRunDetails(row: ReviewRow): ReviewRunDetails | null {
   if (row.duration_ms === null) return null; // not run yet
@@ -47,6 +56,17 @@ function toRunDetails(row: ReviewRow): ReviewRunDetails | null {
     durationMs: row.duration_ms,
     droppedFindings: row.dropped_findings,
     errorKind: row.error_kind,
+    aiError: row.ai_error,
+    staticAnalysis: row.static_status
+      ? {
+          status: row.static_status,
+          tool: row.static_tool,
+          version: row.static_version,
+          rulesetVersion: row.static_ruleset_version,
+          durationMs: row.static_duration_ms,
+          resultCount: row.static_result_count,
+        }
+      : null,
   };
 }
 
@@ -67,6 +87,14 @@ function runParams(run: ReviewRun) {
     droppedFindings: run.droppedFindings ?? null,
     errorKind: run.errorKind ?? null,
     rawOutput: run.rawOutput ?? null,
+    aiError: run.aiError ?? null,
+    staticStatus: run.staticStatus ?? null,
+    staticTool: run.staticTool ?? null,
+    staticVersion: run.staticVersion ?? null,
+    staticRulesetVersion: run.staticRulesetVersion ?? null,
+    staticDurationMs: run.staticDurationMs ?? null,
+    staticResultCount: run.staticResultCount ?? null,
+    staticRawOutput: run.staticRawOutput ?? null,
   };
 }
 
@@ -75,7 +103,10 @@ const RUN_ASSIGNMENTS = `
   effort = @effort, stop_reason = @stopReason, fallback_used = @fallbackUsed,
   message_id = @messageId, request_id = @requestId, input_tokens = @inputTokens,
   output_tokens = @outputTokens, duration_ms = @durationMs, dropped_findings = @droppedFindings,
-  error_kind = @errorKind, raw_output = @rawOutput`;
+  error_kind = @errorKind, raw_output = @rawOutput, ai_error = @aiError,
+  static_status = @staticStatus, static_tool = @staticTool, static_version = @staticVersion,
+  static_ruleset_version = @staticRulesetVersion, static_duration_ms = @staticDurationMs,
+  static_result_count = @staticResultCount, static_raw_output = @staticRawOutput`;
 
 function toReview(row: ReviewRow): ReviewSummary {
   return {

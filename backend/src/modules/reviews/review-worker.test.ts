@@ -50,7 +50,9 @@ describe('ReviewWorker', () => {
 
     await worker.drain();
 
-    assert.deepEqual(analyzer.calls, [{ title: 'T', language: 'python', code: 'a\nb\nc' }]);
+    assert.deepEqual(analyzer.calls, [
+      { title: 'T', language: 'python', code: 'a\nb\nc', staticAnalysis: { available: false, results: [] } },
+    ]);
     assert.deepEqual(reviewRow(db, snippet.id), { status: 'completed', error: null, model: 'claude-test' });
     assert.equal(snippetStatus(db, snippet.id), 'reviewed');
 

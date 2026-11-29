@@ -148,6 +148,7 @@ export class ClaudeReviewAnalyzer implements ReviewAnalyzer {
     return {
       model: response.model,
       meta,
+      staticVerdicts: output.static_verdicts.map((v) => ({ id: v.id, verdict: v.verdict, reason: v.reason })),
       findings: output.findings.map((f) => ({
         lineStart: f.line_start,
         lineEnd: f.line_end,

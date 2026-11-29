@@ -132,4 +132,27 @@ export const migrations: Migration[] = [
       ALTER TABLE reviews ADD COLUMN raw_output TEXT;
     `,
   },
+  {
+    id: 6,
+    name: 'add_static_analysis',
+    sql: `
+      ALTER TABLE findings ADD COLUMN source TEXT NOT NULL DEFAULT 'claude'
+        CHECK (source IN ('claude', 'semgrep'));
+      ALTER TABLE findings ADD COLUMN rule_id TEXT;
+      ALTER TABLE findings ADD COLUMN ai_verdict TEXT
+        CHECK (ai_verdict IN ('confirmed', 'false_positive'));
+      ALTER TABLE findings ADD COLUMN ai_verdict_reason TEXT;
+
+      -- Set when Claude failed and the review completed with static analysis only.
+      ALTER TABLE reviews ADD COLUMN ai_error TEXT;
+      ALTER TABLE reviews ADD COLUMN static_status TEXT
+        CHECK (static_status IN ('ok', 'skipped', 'failed'));
+      ALTER TABLE reviews ADD COLUMN static_tool TEXT;
+      ALTER TABLE reviews ADD COLUMN static_version TEXT;
+      ALTER TABLE reviews ADD COLUMN static_ruleset_version TEXT;
+      ALTER TABLE reviews ADD COLUMN static_duration_ms INTEGER;
+      ALTER TABLE reviews ADD COLUMN static_result_count INTEGER;
+      ALTER TABLE reviews ADD COLUMN static_raw_output TEXT;
+    `,
+  },
 ];

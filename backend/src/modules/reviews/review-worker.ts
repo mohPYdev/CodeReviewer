@@ -3,9 +3,17 @@ import type { Logger } from '../../lib/logger.ts';
 import { withoutRequestContext } from '../../lib/request-context.ts';
 import type { SnippetRepository } from '../snippets/snippet.repository.ts';
 import type { FindingRepository } from '../findings/finding.repository.ts';
+import { mergeFindings } from './finding-merge.ts';
 import { sanitizeFindings } from './finding-validation.ts';
 import type { ReviewRepository } from './review.repository.ts';
-import { AnalysisError, type ReviewAnalyzer, type ReviewSummary } from './review.types.ts';
+import {
+  AnalysisError,
+  type AnalysisResult,
+  type ReviewAnalyzer,
+  type ReviewRun,
+  type ReviewSummary,
+} from './review.types.ts';
+import type { StaticAnalysisOutcome, StaticAnalyzer } from './static/static-analysis.types.ts';
 
 export type ReviewWorkerDeps = {
   db: DB;
@@ -13,6 +21,8 @@ export type ReviewWorkerDeps = {
   findings: FindingRepository;
   snippets: SnippetRepository;
   analyzer: ReviewAnalyzer;
+  /** Deterministic first pass (Semgrep); its results are judged by the analyzer. */
+  staticAnalyzer: StaticAnalyzer;
   logger: Logger;
   pollIntervalMs: number;
   concurrency: number;
@@ -20,6 +30,19 @@ export type ReviewWorkerDeps = {
 };
 
 const UNEXPECTED_ERROR = 'Unexpected error while reviewing. Please retry.';
+
+function staticRunFields(outcome: StaticAnalysisOutcome): Partial<ReviewRun> {
+  if (outcome.status === 'skipped') return { staticStatus: 'skipped' };
+  return {
+    staticStatus: outcome.status,
+    staticTool: outcome.meta.tool,
+    staticVersion: outcome.meta.version,
+    staticRulesetVersion: outcome.meta.rulesetVersion,
+    staticDurationMs: outcome.meta.durationMs,
+    staticResultCount: outcome.status === 'ok' ? outcome.results.length : null,
+    staticRawOutput: outcome.meta.rawOutput,
+  };
+}
 
 /**
  * Processes queued reviews in the background (FIFO, bounded concurrency).
@@ -131,44 +154,84 @@ export class ReviewWorker {
     );
   }
 
+  /**
+   * One review: 1) Semgrep (deterministic), 2) Claude judges the static results and does its own
+   * review, 3) merge. If Claude fails but static analysis ran, the review completes with static
+   * results only (and says so) instead of failing.
+   */
   async #process(review: ReviewSummary): Promise<void> {
-    const { db, reviews, findings, snippets, analyzer } = this.#deps;
+    const { db, reviews, findings, snippets, analyzer, staticAnalyzer } = this.#deps;
     const log = this.#logger.child({ reviewId: review.id, snippetId: review.snippetId });
     const startedAt = performance.now();
     log.info('Review started');
 
+    let staticOutcome: StaticAnalysisOutcome = { status: 'skipped', reason: 'not run' };
     try {
       const snippet = snippets.findById(review.snippetId);
       if (!snippet) throw new Error(`Snippet ${review.snippetId} not found`);
 
-      const result = await analyzer.analyze({
-        title: snippet.title,
-        language: snippet.language,
-        code: snippet.code,
-      });
-      const { findings: valid, dropped } = sanitizeFindings(result.findings, snippet.lineCount);
+      staticOutcome = await staticAnalyzer
+        .analyze({ language: snippet.language, code: snippet.code })
+        .catch((err: unknown): StaticAnalysisOutcome => {
+          log.error({ err }, 'Static analyzer threw; continuing without it');
+          return { status: 'skipped', reason: 'analyzer error' };
+        });
+      const staticResults = staticOutcome.status === 'ok' ? staticOutcome.results : [];
+
+      let result: AnalysisResult | undefined;
+      let aiFailure: AnalysisError | undefined;
+      try {
+        result = await analyzer.analyze({
+          title: snippet.title,
+          language: snippet.language,
+          code: snippet.code,
+          staticAnalysis: { available: staticOutcome.status === 'ok', results: staticResults },
+        });
+      } catch (err) {
+        // Without a static baseline there is nothing to show: fail the review as before.
+        if (staticOutcome.status !== 'ok' || !(err instanceof AnalysisError)) throw err;
+        aiFailure = err;
+        log.warn({ err, kind: err.kind }, 'AI review failed; completing with static analysis only');
+      }
+
+      const { findings: aiFindings, dropped } = sanitizeFindings(result?.findings ?? [], snippet.lineCount);
       if (dropped > 0) log.warn({ dropped }, 'Dropped findings with invalid line references');
+      const merged = mergeFindings({ staticResults, verdicts: result?.staticVerdicts, aiFindings });
+      if (merged.missingVerdicts.length > 0) {
+        log.warn({ missing: merged.missingVerdicts }, 'Claude returned no verdict for some static results; kept them');
+      }
 
       const durationMs = Math.round(performance.now() - startedAt);
+      const run: ReviewRun = {
+        ...(result?.meta ?? aiFailure?.meta),
+        ...staticRunFields(staticOutcome),
+        durationMs,
+        droppedFindings: dropped,
+        aiError: aiFailure?.userMessage ?? null,
+        errorKind: aiFailure?.kind ?? null,
+      };
       db.transaction(() => {
-        findings.insertMany(review.id, valid);
-        reviews.markCompleted(review.id, result.model, this.#now(), {
-          ...result.meta,
-          durationMs,
-          droppedFindings: dropped,
-        });
+        findings.insertMany(review.id, merged.findings, this.#now());
+        reviews.markCompleted(review.id, result?.model ?? 'semgrep', this.#now(), run);
         snippets.setReviewStatus(review.snippetId, 'reviewed');
       })();
 
+      const ruledOut = merged.findings.filter((f) => f.aiVerdict === 'false_positive').length;
       log.info(
         {
-          findings: valid.length,
+          findings: merged.findings.length - ruledOut,
+          staticResults: staticResults.length,
+          staticConfirmed: merged.findings.filter((f) => f.aiVerdict === 'confirmed').length,
+          staticRuledOut: ruledOut,
+          duplicatesDropped: merged.duplicatesDropped,
           dropped,
-          model: result.model,
-          promptVersion: result.meta?.promptVersion,
-          inputTokens: result.meta?.inputTokens,
-          outputTokens: result.meta?.outputTokens,
-          fallbackUsed: result.meta?.fallbackUsed,
+          staticStatus: staticOutcome.status,
+          aiAvailable: !aiFailure,
+          model: result?.model,
+          promptVersion: result?.meta?.promptVersion,
+          inputTokens: result?.meta?.inputTokens,
+          outputTokens: result?.meta?.outputTokens,
+          fallbackUsed: result?.meta?.fallbackUsed,
           durationMs,
         },
         'Review completed',
@@ -180,7 +243,12 @@ export class ReviewWorker {
       const meta = err instanceof AnalysisError ? err.meta : undefined;
       try {
         db.transaction(() => {
-          reviews.markFailed(review.id, userMessage, this.#now(), { ...meta, durationMs, errorKind: kind });
+          reviews.markFailed(review.id, userMessage, this.#now(), {
+            ...meta,
+            ...staticRunFields(staticOutcome),
+            durationMs,
+            errorKind: kind,
+          });
           snippets.setReviewStatus(review.snippetId, 'failed');
         })();
       } catch (dbErr) {

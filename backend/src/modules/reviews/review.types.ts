@@ -1,3 +1,5 @@
+import type { StaticResult } from './static/static-analysis.types.ts';
+
 export const REVIEW_STATUSES = ['queued', 'in_progress', 'completed', 'failed'] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
@@ -10,8 +12,23 @@ export type FindingCategory = (typeof FINDING_CATEGORIES)[number];
 export const FINDING_RESOLUTIONS = ['open', 'accepted', 'dismissed'] as const;
 export type FindingResolution = (typeof FINDING_RESOLUTIONS)[number];
 
+/** Who raised a finding: Claude's own review, or the static analyzer (judged by Claude). */
+export type FindingSource = 'claude' | 'semgrep';
+export type AiVerdict = 'confirmed' | 'false_positive';
+export type StaticVerdict = { id: string; verdict: AiVerdict; reason: string };
+
 /** Audit details of a finished run, as exposed by the API (raw output excluded). */
 export type ReviewRunDetails = {
+  /** Set when Claude failed and the review completed with static analysis only. */
+  aiError: string | null;
+  staticAnalysis: {
+    status: string;
+    tool: string | null;
+    version: string | null;
+    rulesetVersion: string | null;
+    durationMs: number | null;
+    resultCount: number | null;
+  } | null;
   promptVersion: string | null;
   promptHash: string | null;
   requestedModel: string | null;
@@ -58,6 +75,12 @@ export type Finding = {
   createdAt: string;
   /** Size of the finding's discussion thread. */
   commentCount: number;
+  source: FindingSource;
+  /** Static analysis rule that raised it (semgrep findings only). */
+  ruleId: string | null;
+  /** Claude's judgement of a static finding, and why. */
+  aiVerdict: AiVerdict | null;
+  aiVerdictReason: string | null;
 };
 
 /** A finding as produced by an analyzer, before validation and persistence. */
@@ -70,7 +93,23 @@ export type FindingDraft = {
   suggestedFix: string | null;
 };
 
-export type AnalysisInput = { title: string; language: string; code: string };
+export type AnalysisInput = {
+  title: string;
+  language: string;
+  code: string;
+  /** Static analysis results for Claude to judge; `available: false` when it didn't run. */
+  staticAnalysis?: { available: boolean; results: StaticResult[] };
+};
+
+/** A finding ready to store, with its origin and (for static findings) Claude's verdict. */
+export type NewFinding = FindingDraft & {
+  source: FindingSource;
+  ruleId: string | null;
+  aiVerdict: AiVerdict | null;
+  aiVerdictReason: string | null;
+  /** Static findings Claude ruled out are stored dismissed, so a person can reopen them. */
+  resolution: 'open' | 'dismissed';
+};
 
 /** What was sent and what came back for one model call. Persisted on the review. */
 export type AnalysisMeta = {
@@ -94,6 +133,8 @@ export type AnalysisMeta = {
 export type AnalysisResult = {
   model: string;
   findings: FindingDraft[];
+  /** Claude's verdict on each static result it was given. */
+  staticVerdicts?: StaticVerdict[];
   meta?: AnalysisMeta;
 };
 
@@ -102,6 +143,14 @@ export type ReviewRun = Partial<AnalysisMeta> & {
   durationMs: number;
   droppedFindings?: number;
   errorKind?: string | null;
+  aiError?: string | null;
+  staticStatus?: 'ok' | 'skipped' | 'failed';
+  staticTool?: string | null;
+  staticVersion?: string | null;
+  staticRulesetVersion?: string | null;
+  staticDurationMs?: number | null;
+  staticResultCount?: number | null;
+  staticRawOutput?: string | null;
 };
 
 /** Produces findings for a snippet. Implemented by the Claude client; faked in tests. */

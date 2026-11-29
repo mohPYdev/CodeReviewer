@@ -56,6 +56,11 @@ export class SnippetRepository {
     return Number(lastInsertRowid);
   }
 
+  /** Keeps the denormalized dashboard status in sync with the latest review. */
+  setReviewStatus(id: number, status: SnippetReviewStatus): void {
+    this.#db.prepare('UPDATE snippets SET review_status = ? WHERE id = ?').run(status, id);
+  }
+
   findById(id: number): (SnippetSummary & { code: string }) | undefined {
     const row = this.#db
       .prepare(

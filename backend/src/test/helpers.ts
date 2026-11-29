@@ -6,6 +6,15 @@ import { loadConfig, type Config } from '../config.ts';
 import { migrate, openDatabase } from '../db/database.ts';
 import { createLogger } from '../lib/logger.ts';
 import type { AuthUser } from '../modules/auth/auth.types.ts';
+import { FindingRepository } from '../modules/reviews/finding.repository.ts';
+import { ReviewRepository } from '../modules/reviews/review.repository.ts';
+import { ReviewWorker } from '../modules/reviews/review-worker.ts';
+import type {
+  AnalysisInput,
+  AnalysisResult,
+  ReviewAnalyzer,
+} from '../modules/reviews/review.types.ts';
+import { SnippetRepository } from '../modules/snippets/snippet.repository.ts';
 
 /** Builds an app backed by a fresh in-memory database, capturing log lines for assertions. */
 export function createTestContext(
@@ -58,4 +67,50 @@ export async function registerUser(
 /** Parsed JSON log lines. */
 export function parseLogs(logs: string[]): Array<Record<string, unknown>> {
   return logs.map((line) => JSON.parse(line));
+}
+
+/** Scriptable stand-in for the Claude analyzer. */
+export class FakeAnalyzer implements ReviewAnalyzer {
+  readonly calls: AnalysisInput[] = [];
+  handler: (input: AnalysisInput) => Promise<AnalysisResult> = async () => ({
+    model: 'fake-model',
+    findings: [],
+  });
+
+  analyze(input: AnalysisInput): Promise<AnalysisResult> {
+    this.calls.push(input);
+    return this.handler(input);
+  }
+}
+
+/** A review worker over the test context's database. */
+export function createTestWorker(
+  ctx: ReturnType<typeof createTestContext>,
+  analyzer: ReviewAnalyzer,
+  overrides: { concurrency?: number; pollIntervalMs?: number } = {},
+): ReviewWorker {
+  return new ReviewWorker({
+    db: ctx.db,
+    reviews: new ReviewRepository(ctx.db),
+    findings: new FindingRepository(ctx.db),
+    snippets: new SnippetRepository(ctx.db),
+    analyzer,
+    logger: ctx.logger,
+    pollIntervalMs: overrides.pollIntervalMs ?? 60_000,
+    concurrency: overrides.concurrency ?? 2,
+  });
+}
+
+/** Creates a snippet via the API and returns it. */
+export async function createSnippet(
+  app: Express,
+  cookie: string,
+  overrides: { title?: string; language?: string; code?: string } = {},
+) {
+  const res = await request(app)
+    .post('/api/snippets')
+    .set('Cookie', cookie)
+    .send({ title: 'Snippet', language: 'python', code: 'a = 1\nb = 2\nc = 3', ...overrides })
+    .expect(201);
+  return res.body.snippet;
 }

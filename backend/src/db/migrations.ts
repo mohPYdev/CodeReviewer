@@ -65,4 +65,32 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_reviews_queue ON reviews(status, id);
     `,
   },
+  {
+    id: 3,
+    name: 'create_findings',
+    sql: `
+      CREATE TABLE findings (
+        id            INTEGER PRIMARY KEY,
+        review_id     INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+        line_start    INTEGER NOT NULL CHECK (line_start >= 1),
+        line_end      INTEGER NOT NULL CHECK (line_end >= line_start),
+        severity      TEXT    NOT NULL CHECK (severity IN ('critical', 'warning', 'info')),
+        category      TEXT    NOT NULL
+                      CHECK (category IN ('bug', 'security', 'performance', 'style')),
+        description   TEXT    NOT NULL,
+        suggested_fix TEXT,
+        resolution    TEXT    NOT NULL DEFAULT 'open'
+                      CHECK (resolution IN ('open', 'accepted', 'dismissed')),
+        resolved_by   INTEGER REFERENCES users(id),
+        resolved_at   TEXT,
+        created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+
+      CREATE INDEX idx_findings_review_id ON findings(review_id, line_start);
+
+      -- Invariant: at most one queued/in-progress review per snippet.
+      CREATE UNIQUE INDEX idx_reviews_one_active_per_snippet
+        ON reviews(snippet_id) WHERE status IN ('queued', 'in_progress');
+    `,
+  },
 ];

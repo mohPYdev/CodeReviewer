@@ -11,6 +11,7 @@ export const REDACT_PATHS = [
   '*.password',
   '*.passwordHash',
   '*.token',
+  '*.apiKey',
 ];
 
 export function createLogger(

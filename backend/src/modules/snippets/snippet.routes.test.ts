@@ -156,7 +156,7 @@ describe('GET /api/snippets', () => {
     assert.equal(res.body.total, 3);
     assert.ok(!('code' in res.body.snippets[0]));
     assert.deepEqual(Object.keys(res.body.snippets[0]).sort(), [
-      'createdAt', 'id', 'language', 'lineCount', 'owner', 'reviewStatus', 'title',
+      'createdAt', 'id', 'language', 'lineCount', 'openFindingCount', 'owner', 'reviewStatus', 'state', 'title',
     ]);
   });
 
@@ -187,7 +187,7 @@ describe('GET /api/snippets', () => {
 
   it('rejects invalid filters', async () => {
     const { app, alice } = await seed();
-    for (const query of ['language=cobol', 'status=done', 'limit=0', 'limit=101', 'offset=-1', 'mine=yes']) {
+    for (const query of ['language=cobol', 'status=done', 'state=resolved', 'limit=0', 'limit=101', 'offset=-1', 'mine=yes']) {
       await request(app).get(`/api/snippets?${query}`).set('Cookie', alice.cookie).expect(400);
     }
   });

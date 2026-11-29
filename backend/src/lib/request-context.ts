@@ -14,3 +14,11 @@ export function getRequestContext(): RequestContext | undefined {
 export const requestContextMiddleware: RequestHandler = (req, _res, next) => {
   storage.run({ reqId: String(req.id) }, next);
 };
+
+/**
+ * Runs `fn` with no request context. Background work started during a request (timers,
+ * queues) would otherwise inherit that request's reqId/userId and mislabel its logs.
+ */
+export function withoutRequestContext<T>(fn: () => T): T {
+  return storage.exit(fn);
+}

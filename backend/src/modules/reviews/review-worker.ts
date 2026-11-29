@@ -1,5 +1,6 @@
 import type { DB } from '../../db/database.ts';
 import type { Logger } from '../../lib/logger.ts';
+import { withoutRequestContext } from '../../lib/request-context.ts';
 import type { SnippetRepository } from '../snippets/snippet.repository.ts';
 import type { FindingRepository } from '../findings/finding.repository.ts';
 import { sanitizeFindings } from './finding-validation.ts';
@@ -86,7 +87,9 @@ export class ReviewWorker {
 
   #schedule(delayMs: number): void {
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.#tick(), delayMs);
+    // notify() is called while handling an HTTP request; detach so review logs aren't
+    // attributed to whichever request happened to wake the worker.
+    this.#timer = withoutRequestContext(() => setTimeout(() => this.#tick(), delayMs));
   }
 
   #tick(): void {

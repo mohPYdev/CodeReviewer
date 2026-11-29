@@ -187,6 +187,27 @@ describe('ReviewWorker', () => {
     }
   });
 
+  it("doesn't attribute review logs to the request that woke the worker", async () => {
+    let worker: ReviewWorker | undefined;
+    const ctx = createTestContext({}, { onReviewQueued: () => worker?.notify() });
+    worker = createTestWorker(ctx, new FakeAnalyzer(), { pollIntervalMs: 60_000 });
+    const alice = await registerUser(ctx.app);
+    worker.start();
+    try {
+      const snippet = await createSnippet(ctx.app, alice.cookie);
+      const deadline = Date.now() + 2000;
+      while (reviewRow(ctx.db, snippet.id).status !== 'completed' && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const completed = parseLogs(ctx.logs).find((l) => l.msg === 'Review completed');
+      assert.equal(completed?.reviewId, snippet.latestReview.id);
+      assert.equal(completed?.reqId, undefined);
+      assert.equal(completed?.userId, undefined);
+    } finally {
+      await worker.stop();
+    }
+  });
+
   it('waits for in-flight reviews when stopping', async () => {
     const { app, db, alice, analyzer, worker } = await setup();
     let release: () => void = () => {};

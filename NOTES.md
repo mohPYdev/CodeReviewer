@@ -23,3 +23,6 @@ Running log of where AI helped or got things wrong. Source for the README's AI U
 | 2026-11-29 | Tooling | A long multi-file bash heredoc failed to parse; switched to writing files with the editor tool. | Wrong, self-corrected |
 | 2026-11-29 | Snippets | AI made snippet creation and review queuing a single transaction and proved it with a test that forces the second insert to fail and asserts nothing was saved. | Helped |
 | 2026-11-29 | Tests | An earlier migration test hard-coded the migration count (`1`), so it broke when migration 2 was added. AI fixed it to compare against the migration list. | Wrong, self-corrected |
+| 2026-11-29 | AI integration | Before writing the Claude client, AI read the current SDK docs and inspected the installed SDK's types instead of coding from memory; the request (structured outputs + refusal fallback) type-checked on the first try. | Helped |
+| 2026-11-29 | Reviews | AI put Claude behind a `ReviewAnalyzer` interface, so the worker and API are tested with a fake (no network, no cost) and the SDK error mapping is tested with a stubbed client. | Helped |
+| 2026-11-29 | Reviews | A smoke test showed a second re-run returning 202 instead of 409. AI checked the logs before "fixing" anything: with no API key the first re-run had already failed, so 202 was correct. | Helped (avoided a false fix) |

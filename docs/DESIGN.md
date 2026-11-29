@@ -50,6 +50,7 @@ erDiagram
         string resolution "open | accepted | dismissed"
         int resolved_by FK
         datetime resolved_at
+        datetime created_at
     }
     COMMENT {
         int id PK

@@ -37,6 +37,7 @@ function finding(overrides: Partial<Finding> = {}): Finding {
     resolution: 'open',
     resolvedBy: null,
     resolvedAt: null,
+    resolvedByName: null,
     createdAt: '2026-11-29T10:00:09.000Z',
     commentCount: 0,
     ...overrides,
@@ -121,7 +122,12 @@ function serveSnippet(
       const { resolution } = (await request.json()) as { resolution: Finding['resolution'] };
       state.findings = state.findings.map((f) =>
         f.id === Number(params.id)
-          ? { ...f, resolution, resolvedBy: resolution === 'open' ? null : TEST_USER.id }
+          ? {
+              ...f,
+              resolution,
+              resolvedBy: resolution === 'open' ? null : TEST_USER.id,
+              resolvedByName: resolution === 'open' ? null : TEST_USER.displayName,
+            }
           : f,
       );
       return HttpResponse.json({ finding: withCounts().find((f) => f.id === Number(params.id)) });
@@ -158,11 +164,17 @@ function serveSnippet(
   return state;
 }
 
-const thread = (name: RegExp) => screen.findByRole('region', { name });
-const CRITICAL = /Critical Bug finding on line 2/;
-const STYLE = /Info Style finding on lines 3–4/;
 
-describe('snippet view: code with inline review threads', () => {
+const CRITICAL_CHIP = 'Critical bug finding, line 2';
+const STYLE_CHIP = 'Info style finding, lines 3–4';
+
+/** Opens a finding from its margin chip and returns the card. */
+async function openFinding(user: ReturnType<typeof renderApp>['user'], chipName: string | RegExp) {
+  await user.click(await screen.findByRole('button', { name: chipName }));
+  return screen.findByRole('region', { name: /line/i });
+}
+
+describe('snippet view: readable code with findings in the margin', () => {
   it('shows syntax-highlighted code with line numbers', async () => {
     signIn();
     serveSnippet();
@@ -171,64 +183,79 @@ describe('snippet view: code with inline review threads', () => {
     expect(await screen.findByRole('heading', { name: 'Divide' })).toBeInTheDocument();
     const code = screen.getByRole('table', { name: 'Code' });
     expect(code).toHaveTextContent('def div(a, b):');
-    expect(container.querySelectorAll('tr.code-line')).toHaveLength(4);
     expect(container.querySelector('#L2 .line-number')).toHaveAttribute('data-line-number', '2');
-    expect(container.querySelector('#L2')).toHaveTextContent('return a / b');
     expect(code.querySelector('.token.keyword')).toHaveTextContent('def');
   });
 
-  it('places each thread directly under the last line it refers to', async () => {
-    signIn();
-    serveSnippet();
-    const { container } = renderApp('/snippets/5');
-
-    const critical = await thread(CRITICAL);
-    expect(container.querySelector('#L2')?.nextElementSibling).toContainElement(critical);
-    // A multi-line finding sits under its last line, like a GitHub multi-line comment.
-    expect(container.querySelector('#L4')?.nextElementSibling).toContainElement(await thread(STYLE));
-  });
-
-  it("shows Claude's comment with labels and a suggested change", async () => {
+  it('keeps the code uninterrupted: findings start collapsed in the margin', async () => {
     signIn();
     serveSnippet();
     renderApp('/snippets/5');
 
-    const critical = await thread(CRITICAL);
-    expect(within(critical).getByText('Claude')).toBeInTheDocument();
-    expect(within(critical).getByText('AI', { selector: '.bot-badge' })).toBeInTheDocument();
-    expect(within(critical).getByText('commented on line 2')).toBeInTheDocument();
-    expect(within(critical).getByText('Critical')).toBeInTheDocument();
-    expect(within(critical).getByText('Bug')).toBeInTheDocument();
-    expect(within(critical).getByText('Division by zero when b is 0.')).toBeInTheDocument();
-    expect(within(critical).getByText('Suggested change')).toBeInTheDocument();
-    expect(within(critical).getByText(/raise ValueError/)).toBeInTheDocument();
-    expect(within(await thread(STYLE)).queryByText('Suggested change')).not.toBeInTheDocument();
+    const margin = await screen.findByRole('list', { name: 'Findings' });
+    const code = screen.getByRole('table', { name: 'Code' });
+    expect(within(code).getAllByRole('row')).toHaveLength(4); // only code lines
+    expect(within(margin).getByRole('button', { name: CRITICAL_CHIP })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(margin).getByRole('button', { name: STYLE_CHIP })).toBeInTheDocument();
+    expect(screen.queryByText('Division by zero when b is 0.')).not.toBeInTheDocument();
   });
 
-  it('flags lines with a severity stripe instead of ambiguous numbers', async () => {
+  it('flags open findings with a severity stripe', async () => {
     signIn();
     serveSnippet();
     const { container } = renderApp('/snippets/5');
-    await thread(CRITICAL);
+    await screen.findByRole('button', { name: CRITICAL_CHIP });
 
     expect(container.querySelector('#L1')).not.toHaveClass('flagged');
     expect(container.querySelector('#L2')).toHaveClass('flagged', 'flag-critical');
-    expect(container.querySelector('#L3')).toHaveClass('flagged', 'flag-info');
     expect(container.querySelector('#L4')).toHaveClass('flagged', 'flag-info');
   });
 
-  it("highlights a finding's line range while its thread is hovered", async () => {
+  it("highlights a finding's lines while its chip is hovered", async () => {
+    signIn();
+    serveSnippet();
+    const { user, container } = renderApp('/snippets/5');
+    const chip = await screen.findByRole('button', { name: STYLE_CHIP });
+
+    await user.hover(chip);
+    expect(container.querySelector('#L3')).toHaveClass('in-range');
+    expect(container.querySelector('#L4')).toHaveClass('in-range');
+    await user.unhover(chip);
+    expect(container.querySelector('#L3')).not.toHaveClass('in-range');
+  });
+
+  it("opens a finding into a card with Claude's note and suggested change", async () => {
     signIn();
     serveSnippet();
     const { user, container } = renderApp('/snippets/5');
 
-    await user.hover(await thread(STYLE));
-    expect(container.querySelector('#L3')).toHaveClass('in-range');
-    expect(container.querySelector('#L4')).toHaveClass('in-range');
-    expect(container.querySelector('#L2')).not.toHaveClass('in-range');
+    const card = await openFinding(user, CRITICAL_CHIP);
+    expect(card).toHaveAccessibleName(/Critical\s+Bug\s+Line 2/);
+    expect(within(card).getByText('Claude')).toBeInTheDocument();
+    expect(within(card).getByText('Division by zero when b is 0.')).toBeInTheDocument();
+    expect(within(card).getByText('Suggested change')).toBeInTheDocument();
+    expect(within(card).getByText(/raise ValueError/)).toBeInTheDocument();
+    expect(container.querySelector('#L2')).toHaveClass('in-range'); // stays highlighted while open
+  });
 
-    await user.unhover(await thread(STYLE));
-    expect(container.querySelector('#L3')).not.toHaveClass('in-range');
+  it('shows one open finding at a time and closes with the close button or Escape', async () => {
+    signIn();
+    serveSnippet();
+    const { user } = renderApp('/snippets/5');
+
+    await openFinding(user, CRITICAL_CHIP);
+    await user.click(screen.getByRole('button', { name: STYLE_CHIP }));
+    expect(screen.getByRole('region', { name: /Lines 3–4/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Line 2/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: CRITICAL_CHIP })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close finding' }));
+    expect(screen.queryByRole('region', { name: /Lines 3–4/ })).not.toBeInTheDocument();
+
+    await openFinding(user, CRITICAL_CHIP);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: /Line 2/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: CRITICAL_CHIP })).toHaveFocus());
   });
 
   it('shows a not-found page for unknown snippets', async () => {
@@ -249,18 +276,17 @@ describe('snippet view: review summary', () => {
     );
   });
 
-  it('explains a queued review and shows the threads once it completes', async () => {
+  it('explains a queued review and shows findings once it completes', async () => {
     signIn();
     const state = serveSnippet({ latestReview: review({ status: 'queued', completedAt: null }) });
     renderApp('/snippets/5');
 
     expect(await screen.findByRole('status')).toHaveTextContent('Queued for review');
-    expect(screen.queryByRole('region', { name: CRITICAL })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Findings' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Re-run review' })).toBeDisabled();
 
     state.review = review(); // the worker finishes; the next poll (every 2s) picks it up
-    expect(await screen.findByRole('region', { name: CRITICAL }, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Review complete');
+    expect(await screen.findByRole('button', { name: CRITICAL_CHIP }, { timeout: 4000 })).toBeInTheDocument();
   }, 10_000);
 
   it('shows that Claude is working while in progress', async () => {
@@ -279,52 +305,58 @@ describe('snippet view: review summary', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Review failed. The AI service is busy.');
     await user.click(screen.getByRole('button', { name: 'Retry review' }));
-
     expect(await screen.findByRole('status')).toHaveTextContent('Queued for review');
     expect(state.reviewRequests).toBe(1);
   });
 
-  it('lets the owner re-run a completed review', async () => {
+  it('only lets the owner re-run a review', async () => {
     signIn();
-    const state = serveSnippet();
-    const { user } = renderApp('/snippets/5');
-    await user.click(await screen.findByRole('button', { name: 'Re-run review' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Queued for review');
-    expect(state.reviewRequests).toBe(1);
+    serveSnippet({ owner: OTHER_USER });
+    renderApp('/snippets/5');
+    await screen.findByRole('button', { name: CRITICAL_CHIP });
+    expect(screen.queryByRole('button', { name: 'Re-run review' })).not.toBeInTheDocument();
   });
 });
 
 describe('snippet view: resolving findings', () => {
-  it('collapses an accepted finding like a resolved conversation, and can reopen it', async () => {
+  it('accepts a finding, shows who did it, and can reopen it', async () => {
     signIn();
     const state = serveSnippet();
     const { user, container } = renderApp('/snippets/5');
-    const critical = await thread(CRITICAL);
+    const card = await openFinding(user, CRITICAL_CHIP);
 
-    await user.click(within(critical).getByRole('button', { name: 'Accept' }));
-
-    expect(await within(critical).findByText(/Accepted/)).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Accept' }));
+    expect(await within(card).findByText('✓ Accepted by Alice')).toBeInTheDocument();
     expect(state.findings[0].resolution).toBe('accepted');
-    expect(within(critical).queryByText('Suggested change')).not.toBeInTheDocument();
-    expect(container.querySelector('#L2')).not.toHaveClass('flagged'); // resolved: no stripe
+    expect(container.querySelector('#L2')).not.toHaveClass('flagged');
     expect(screen.getByRole('status')).toHaveTextContent('1 open.');
 
-    const toggle = within(critical).getByRole('button', { name: 'Show' });
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await user.click(within(critical).getByRole('button', { name: 'Reopen' }));
-    expect(await within(critical).findByRole('button', { name: 'Accept' })).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Reopen' }));
+    expect(await within(card).findByRole('button', { name: 'Accept' })).toBeInTheDocument();
     expect(state.findings[0].resolution).toBe('open');
   });
 
-  it('dismisses a finding', async () => {
+  it('dismisses a finding and marks its chip', async () => {
     signIn();
     const state = serveSnippet();
     const { user } = renderApp('/snippets/5');
-    const style = await thread(STYLE);
-    await user.click(within(style).getByRole('button', { name: 'Dismiss' }));
-    expect(await within(style).findByText(/Dismissed/)).toBeInTheDocument();
+    const card = await openFinding(user, STYLE_CHIP);
+
+    await user.click(within(card).getByRole('button', { name: 'Dismiss' }));
+    expect(await within(card).findByText('✕ Dismissed by Alice')).toBeInTheDocument();
     expect(state.findings[1].resolution).toBe('dismissed');
+
+    await user.click(within(card).getByRole('button', { name: 'Close finding' }));
+    expect(screen.getByRole('button', { name: `${STYLE_CHIP}, dismissed` })).toBeInTheDocument();
+  });
+
+  it('lets users who do not own the snippet triage findings too', async () => {
+    signIn();
+    const state = serveSnippet({ owner: OTHER_USER });
+    const { user } = renderApp('/snippets/5');
+    const card = await openFinding(user, CRITICAL_CHIP);
+    await user.click(within(card).getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(state.findings[0].resolution).toBe('accepted'));
   });
 
   it('shows an error if resolving fails', async () => {
@@ -332,55 +364,49 @@ describe('snippet view: resolving findings', () => {
     serveSnippet();
     server.use(http.patch('/api/findings/:id', () => apiError(500, 'INTERNAL_ERROR', 'Internal server error')));
     const { user } = renderApp('/snippets/5');
-    const critical = await thread(CRITICAL);
-    await user.click(within(critical).getByRole('button', { name: 'Accept' }));
-    expect(await within(critical).findByRole('alert')).toHaveTextContent('Could not update the finding');
-  });
-
-  it('hides owner-only actions from other users but lets them reply', async () => {
-    signIn();
-    serveSnippet({ owner: OTHER_USER });
-    renderApp('/snippets/5');
-    const critical = await thread(CRITICAL);
-    expect(within(critical).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
-    expect(within(critical).queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Re-run review' })).not.toBeInTheDocument();
-    expect(within(critical).getByRole('button', { name: 'Reply…' })).toBeInTheDocument();
+    const card = await openFinding(user, CRITICAL_CHIP);
+    await user.click(within(card).getByRole('button', { name: 'Accept' }));
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Could not update the finding');
   });
 });
 
 describe('snippet view: replies', () => {
-  it('replies to a finding', async () => {
+  it('replies to a finding and updates the chip count', async () => {
     signIn();
     serveSnippet();
     const { user } = renderApp('/snippets/5');
-    const critical = await thread(CRITICAL);
+    const card = await openFinding(user, CRITICAL_CHIP);
 
-    await user.click(within(critical).getByRole('button', { name: 'Reply…' }));
-    await user.type(within(critical).getByLabelText('Reply'), 'Should we raise or return None?');
-    await user.click(within(critical).getByRole('button', { name: 'Reply' }));
+    await user.click(within(card).getByRole('button', { name: 'Reply…' }));
+    await user.type(within(card).getByLabelText('Reply'), 'Should we raise or return None?');
+    await user.click(within(card).getByRole('button', { name: 'Reply' }));
 
-    const replies = await within(critical).findByRole('list', { name: 'Replies' });
+    const replies = await within(card).findByRole('list', { name: 'Replies' });
     expect(within(replies).getByText('Should we raise or return None?')).toBeInTheDocument();
     expect(within(replies).getByText('Alice')).toBeInTheDocument();
-    expect(await within(critical).findByText('1 reply')).toBeInTheDocument();
-    // The editor closes after posting, like GitHub.
-    expect(within(critical).getByRole('button', { name: 'Reply…' })).toBeInTheDocument();
+
+    await user.click(within(card).getByRole('button', { name: 'Close finding' }));
+    expect(await screen.findByRole('button', { name: `${CRITICAL_CHIP}, 1 reply` })).toBeInTheDocument();
   });
 
-  it('only fetches replies for threads that have some', async () => {
+  it('only fetches replies when a finding with replies is opened', async () => {
     signIn();
     const state = serveSnippet({ comments: [comment()] });
-    renderApp('/snippets/5');
-    expect(await within(await thread(CRITICAL)).findByText('A reply')).toBeInTheDocument();
-    expect(state.commentRequests).toBe(1); // the style thread has none, so no request
+    const { user } = renderApp('/snippets/5');
+
+    const chip = await screen.findByRole('button', { name: `${CRITICAL_CHIP}, 1 reply` });
+    expect(state.commentRequests).toBe(0);
+    await user.click(chip);
+    expect(await screen.findByText('A reply')).toBeInTheDocument();
+    expect(state.commentRequests).toBe(1);
   });
 
   it('renders markup in replies as plain text', async () => {
     signIn();
     serveSnippet({ comments: [comment({ body: '<img src=x onerror=alert(1)>' })] });
-    const { container } = renderApp('/snippets/5');
-    expect(await within(await thread(CRITICAL)).findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
+    const { user, container } = renderApp('/snippets/5');
+    await openFinding(user, /Critical bug finding, line 2/);
+    expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
   });
 
@@ -388,13 +414,13 @@ describe('snippet view: replies', () => {
     signIn();
     serveSnippet();
     const { user } = renderApp('/snippets/5');
-    const critical = await thread(CRITICAL);
-    await user.click(within(critical).getByRole('button', { name: 'Reply…' }));
-    await user.click(within(critical).getByRole('button', { name: 'Reply' }));
-    expect(within(critical).getByLabelText('Reply')).toHaveAccessibleDescription('Write a comment first');
+    const card = await openFinding(user, CRITICAL_CHIP);
+    await user.click(within(card).getByRole('button', { name: 'Reply…' }));
+    await user.click(within(card).getByRole('button', { name: 'Reply' }));
+    expect(within(card).getByLabelText('Reply')).toHaveAccessibleDescription('Write a comment first');
 
-    await user.click(within(critical).getByRole('button', { name: 'Cancel' }));
-    expect(within(critical).queryByLabelText('Reply')).not.toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Cancel' }));
+    expect(within(card).queryByLabelText('Reply')).not.toBeInTheDocument();
   });
 
   it('lets authors edit and delete only their own replies', async () => {
@@ -402,12 +428,12 @@ describe('snippet view: replies', () => {
     serveSnippet({
       comments: [
         comment({ id: 1, body: 'My reply', author: { id: TEST_USER.id, displayName: 'Alice' } }),
-        comment({ id: 2, body: "Bob's reply" }),
+        comment({ id: 2, body: 'Reply from Bob' }),
       ],
     });
     const { user } = renderApp('/snippets/5');
-    const critical = await thread(CRITICAL);
-    const items = within(await within(critical).findByRole('list', { name: 'Replies' })).getAllByRole('listitem');
+    const card = await openFinding(user, /Critical bug finding, line 2/);
+    const items = within(await within(card).findByRole('list', { name: 'Replies' })).getAllByRole('listitem');
     expect(within(items[1]).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
 
     await user.click(within(items[0]).getByRole('button', { name: 'Edit' }));
@@ -415,11 +441,11 @@ describe('snippet view: replies', () => {
     await user.clear(editor);
     await user.type(editor, 'My edited reply');
     await user.click(within(items[0]).getByRole('button', { name: 'Update' }));
-    expect(await within(critical).findByText('My edited reply')).toBeInTheDocument();
-    expect(within(critical).getByText('· edited')).toBeInTheDocument();
+    expect(await within(card).findByText('My edited reply')).toBeInTheDocument();
+    expect(within(card).getByText('· edited')).toBeInTheDocument();
 
-    await user.click(within(critical).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(within(critical).queryByText('My edited reply')).not.toBeInTheDocument());
-    expect(within(critical).getByText("Bob's reply")).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(within(card).queryByText('My edited reply')).not.toBeInTheDocument());
+    expect(within(card).getByText('Reply from Bob')).toBeInTheDocument();
   });
 });

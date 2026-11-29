@@ -24,8 +24,19 @@ export function lineElementId(line: number): string {
   return `L${line}`;
 }
 
-export function findingElementId(id: number): string {
+export function findingChipId(id: number): string {
+  return `finding-${id}-chip`;
+}
+
+export function findingCardId(id: number): string {
   return `finding-${id}`;
+}
+
+/** Compact form for margin chips: L2, L4–5. */
+export function shortLineLabel(finding: Pick<Finding, 'lineStart' | 'lineEnd'>): string {
+  return finding.lineStart === finding.lineEnd
+    ? `L${finding.lineStart}`
+    : `L${finding.lineStart}–${finding.lineEnd}`;
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };

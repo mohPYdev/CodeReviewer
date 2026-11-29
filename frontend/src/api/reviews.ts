@@ -17,6 +17,7 @@ export type Finding = {
   resolution: Resolution;
   resolvedBy: number | null;
   resolvedAt: string | null;
+  resolvedByName: string | null;
   createdAt: string;
   commentCount: number;
 };

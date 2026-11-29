@@ -1,5 +1,5 @@
 import { Highlight, type PrismTheme } from 'prism-react-renderer';
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import type { Finding, Severity } from '../api/reviews.ts';
 import { Prism, grammarFor } from '../snippets/highlight/prism.ts';
 import { lineElementId, mostSevere } from './finding-display.ts';
@@ -11,32 +11,27 @@ type Props = {
   code: string;
   language: string;
   findings: Finding[];
-  /** Finding whose line range is emphasised (e.g. its thread is hovered or focused). */
+  /** Finding whose line range is emphasised (open, or its chip hovered). */
   highlightedFindingId?: number;
-  /** Renders the review threads anchored below a line (GitHub-style inline comments). */
-  renderThreads: (findings: Finding[]) => ReactNode;
 };
 
 /**
- * Code as a table, one row per line, so review threads can sit between lines like GitHub's
- * inline comments. Lines are React elements, never HTML strings. Each finding's thread is
- * placed under the last line it refers to; flagged lines get a severity stripe.
+ * Read-only code, one table row per line so the margin can align findings with lines.
+ * Lines are React elements, never HTML strings. Open findings flag their lines with a
+ * severity stripe; nothing is inserted between lines, so the code stays easy to read.
  */
-export function CodeView({ code, language, findings, highlightedFindingId, renderThreads }: Props) {
-  const { threadsByEndLine, severityByLine } = useMemo(() => {
-    const threads = new Map<number, Finding[]>();
+export function CodeView({ code, language, findings, highlightedFindingId }: Props) {
+  const severityByLine = useMemo(() => {
     const byLine = new Map<number, Finding[]>();
     for (const finding of findings) {
-      threads.set(finding.lineEnd, [...(threads.get(finding.lineEnd) ?? []), finding]);
-      // Resolved findings no longer flag their lines.
-      if (finding.resolution !== 'open') continue;
+      if (finding.resolution !== 'open') continue; // resolved findings no longer flag lines
       for (let line = finding.lineStart; line <= finding.lineEnd; line++) {
         byLine.set(line, [...(byLine.get(line) ?? []), finding]);
       }
     }
     const severity = new Map<number, Severity>();
     for (const [line, lineFindings] of byLine) severity.set(line, mostSevere(lineFindings));
-    return { threadsByEndLine: threads, severityByLine: severity };
+    return severity;
   }, [findings]);
 
   const highlighted = findings.find((f) => f.id === highlightedFindingId);
@@ -53,30 +48,22 @@ export function CodeView({ code, language, findings, highlightedFindingId, rende
                 highlighted !== undefined &&
                 lineNumber >= highlighted.lineStart &&
                 lineNumber <= highlighted.lineEnd;
-              const threads = threadsByEndLine.get(lineNumber);
               const classes = ['code-line', severity && `flagged flag-${severity}`, inRange && 'in-range']
                 .filter(Boolean)
                 .join(' ');
               return (
-                <Fragment key={lineNumber}>
-                  <tr id={lineElementId(lineNumber)} className={classes}>
-                    {/* Number via CSS ::before so copying code doesn't copy line numbers. */}
-                    <td className="line-number" data-line-number={lineNumber} aria-hidden="true" />
-                    <td className="line-content">
-                      {line.map((token, tokenIndex) => {
-                        const { key: _key, ...props } = getTokenProps({ token }) as ReturnType<
-                          typeof getTokenProps
-                        > & { key?: unknown };
-                        return <span key={tokenIndex} {...props} />;
-                      })}
-                    </td>
-                  </tr>
-                  {threads && (
-                    <tr className="thread-row">
-                      <td colSpan={2}>{renderThreads(threads)}</td>
-                    </tr>
-                  )}
-                </Fragment>
+                <tr key={lineNumber} id={lineElementId(lineNumber)} className={classes}>
+                  {/* Number via CSS ::before so copying code doesn't copy line numbers. */}
+                  <td className="line-number" data-line-number={lineNumber} aria-hidden="true" />
+                  <td className="line-content">
+                    {line.map((token, tokenIndex) => {
+                      const { key: _key, ...props } = getTokenProps({ token }) as ReturnType<
+                        typeof getTokenProps
+                      > & { key?: unknown };
+                      return <span key={tokenIndex} {...props} />;
+                    })}
+                  </td>
+                </tr>
               );
             })}
           </tbody>

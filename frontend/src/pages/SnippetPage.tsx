@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/client.ts';
 import { useAuth } from '../auth/auth-context.ts';
 import { CodeView } from '../snippet-view/CodeView.tsx';
+import { ReviewMargin } from '../snippet-view/ReviewMargin.tsx';
 import { ReviewSummary } from '../snippet-view/ReviewSummary.tsx';
-import { ReviewThread } from '../snippet-view/ReviewThread.tsx';
 import { plural } from '../snippet-view/finding-display.ts';
 import { useReview, useSnippet } from '../snippet-view/hooks.ts';
 import { StatusBadge } from '../snippets/StatusBadge.tsx';
@@ -16,7 +16,9 @@ export function SnippetPage() {
   const snippet = useSnippet(id);
   const latestReview = snippet.data?.latestReview ?? null;
   const review = useReview(latestReview?.id, id);
-  const [highlightedFindingId, setHighlightedFindingId] = useState<number>();
+  const [openFindingId, setOpenFindingId] = useState<number>();
+  const [hoveredFindingId, setHoveredFindingId] = useState<number>();
+  const codeRef = useRef<HTMLDivElement>(null);
 
   const notFound =
     !Number.isInteger(id) || id <= 0 || (snippet.error instanceof ApiError && snippet.error.status === 404);
@@ -70,32 +72,34 @@ export function SnippetPage() {
         canRequestReview={isOwner}
       />
 
-      <div className="code-file">
-        <div className="code-file-header">
-          <span className="code-file-name">{languageLabel(data.language)}</span>
-          <span className="muted">{plural(data.lineCount, 'line')}</span>
-          {findings.length > 0 && (
-            <span className="muted code-file-findings">
-              {plural(findings.length, 'finding')} · {openCount} open
-            </span>
-          )}
+      <div className={`code-review${findings.length > 0 ? ' has-margin' : ''}`}>
+        <div className="code-file" ref={codeRef}>
+          <div className="code-file-header">
+            <span className="code-file-name">{languageLabel(data.language)}</span>
+            <span className="muted">{plural(data.lineCount, 'line')}</span>
+            {findings.length > 0 && (
+              <span className="muted code-file-findings">
+                {plural(findings.length, 'finding')} · {openCount} open
+              </span>
+            )}
+          </div>
+          <CodeView
+            code={data.code}
+            language={data.language}
+            findings={findings}
+            highlightedFindingId={hoveredFindingId ?? openFindingId}
+          />
         </div>
-        <CodeView
-          code={data.code}
-          language={data.language}
-          findings={findings}
-          highlightedFindingId={highlightedFindingId}
-          renderThreads={(lineFindings) =>
-            lineFindings.map((finding) => (
-              <ReviewThread
-                key={finding.id}
-                finding={finding}
-                canResolve={isOwner}
-                onHighlight={setHighlightedFindingId}
-              />
-            ))
-          }
-        />
+        {findings.length > 0 && (
+          <ReviewMargin
+            findings={findings}
+            codeRef={codeRef}
+            openFindingId={openFindingId}
+            onOpen={setOpenFindingId}
+            onClose={() => setOpenFindingId(undefined)}
+            onHighlight={setHoveredFindingId}
+          />
+        )}
       </div>
     </section>
   );

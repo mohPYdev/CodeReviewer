@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Source** | Gitar Take-Home Eng Interview Assignment (`docs/`) |
-| **Status** | Draft v1.2 — adds authentication, discussion threads, and technology stack |
+| **Status** | Draft v1.3 — reviews auto-queued on snippet creation |
 | **Effort budget** | 6–8 hours |
 
 ## 1. Purpose
 
-A multi-user web application where authenticated users submit ad-hoc code snippets, trigger an LLM-powered review, act on the structured findings (accept / dismiss), and discuss each finding in a comment thread anchored to its code lines. Scope is single snippets only — not PRs or repositories.
+A multi-user web application where authenticated users submit ad-hoc code snippets that are automatically queued for LLM-powered review, act on the structured findings (accept / dismiss), and discuss each finding in a comment thread anchored to its code lines. Scope is single snippets only — not PRs or repositories.
 
 ## 2. Scope
 
@@ -18,7 +18,7 @@ A multi-user web application where authenticated users submit ad-hoc code snippe
 
 **Assumptions**
 - All authenticated users can view all snippets, reviews, and threads (shared workspace).
-- Only a snippet's owner can trigger reviews and accept/dismiss its findings; any authenticated user can comment.
+- Only a snippet's owner can re-run reviews and accept/dismiss its findings; any authenticated user can comment.
 
 ## 3. Domain Model
 
@@ -34,7 +34,8 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 
 **Enumerations**
 
-- `review_status`: `not_reviewed` → `in_progress` → `reviewed` \| `failed`
+- `review_status` (snippet): `queued` → `in_progress` → `reviewed` \| `failed` (`queued` is shown as "not yet reviewed")
+- `status` (review): `queued` → `in_progress` → `completed` \| `failed`
 - `severity`: `critical`, `warning`, `info`
 - `category`: `bug`, `style`, `performance`, `security`
 - `resolution`: `open`, `accepted`, `dismissed`
@@ -52,14 +53,14 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 ### 4.1 Snippet Management
 | ID | Requirement |
 |---|---|
-| FR-1 | User can create a snippet with title, language, and code body (all required); the creator becomes its owner. |
+| FR-1 | User can create a snippet with title, language, and code body (all required); the creator becomes its owner. A review is queued in the same transaction. |
 | FR-2 | User can view a snippet with syntax highlighting and line numbers. |
 | FR-3 | User can list all snippets showing title, language, creation date, and review status. |
 
 ### 4.2 AI Review
 | ID | Requirement |
 |---|---|
-| FR-4 | User can trigger a review on any snippet; the backend calls an LLM. |
+| FR-4 | A review is queued automatically when a snippet is created; a worker processes queued reviews by calling the LLM. The owner can also re-run a review manually. |
 | FR-5 | LLM output is parsed and validated into structured findings conforming to §3. Malformed output is rejected, not persisted. |
 | FR-6 | Review runs asynchronously; the request returns immediately and the UI shows in-progress state until completion. |
 | FR-7 | Failures (LLM error, timeout, invalid output) set status to `failed` and display a clear error with a retry option. |
@@ -124,7 +125,7 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
    - Architecture overview and rationale
    - What would change with more time / for production
    - AI usage log: tools used, 3–5 concrete examples of help or override, overall impression
-3. **Working application** — evaluators will start it, create a snippet, trigger a review, and triage findings.
+3. **Working application** — evaluators will start it, create a snippet (which triggers a review), and triage findings.
 
 ## 8. Stretch Goals (if time permits; otherwise document in README)
 
@@ -137,11 +138,12 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 ## 9. Acceptance Criteria
 
 - [ ] Unauthenticated access redirects to login; register, login, and logout work.
-- [ ] A non-owner cannot trigger a review or resolve findings (UI hidden, API returns 403).
+- [ ] A non-owner cannot re-run a review or resolve findings (UI hidden, API returns 403).
 - [ ] Two users can comment on the same finding's thread; comments persist and show author and time, anchored to the finding's lines.
 - [ ] A user cannot edit or delete another user's comment.
-- [ ] A new snippet appears on the dashboard as `not_reviewed`.
-- [ ] Triggering a review shows `in_progress`, then `reviewed` with findings, without a manual refresh.
+- [ ] Creating a snippet queues a review with no extra action; the dashboard shows it as not yet reviewed / in progress.
+- [ ] The snippet moves to `reviewed` with findings, without a manual refresh.
+- [ ] The owner can re-run a review; a new review replaces the displayed findings.
 - [ ] Each finding shows line reference, severity, category, description, and optional fix, tied to its code lines.
 - [ ] Accepting/dismissing a finding persists across reload.
 - [ ] A failed LLM call surfaces a readable error and can be retried.

@@ -66,7 +66,7 @@ sequenceDiagram
     actor U as User
     participant FE as React
     participant API as Node API
-    participant DB as SQLite (incl. review queue)
+    participant DB as SQLite + review queue
     participant W as Review Worker
     participant C as Claude API
 
@@ -77,7 +77,7 @@ sequenceDiagram
 
     U->>FE: Create snippet
     FE->>API: POST /snippets
-    API->>DB: BEGIN; insert snippet; insert review (queued); COMMIT
+    API->>DB: Insert snippet + queued review (one transaction)
     API-->>FE: 201 Created (snippet, review id)
     API-)W: Wake up (optional nudge)
 
@@ -88,7 +88,7 @@ sequenceDiagram
         W->>C: Messages API (structured output)
         alt Success
             C-->>W: Findings JSON
-            W->>DB: Save findings; review completed, snippet reviewed
+            W->>DB: Save findings, review completed, snippet reviewed
         else Error / refusal / invalid output
             W->>DB: review + snippet failed, store error
         end

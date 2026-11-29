@@ -23,6 +23,7 @@ erDiagram
         string title
         string language
         text code
+        int line_count
         string review_status "queued | in_progress | reviewed | failed"
         datetime created_at
     }
@@ -33,6 +34,7 @@ erDiagram
         string status "queued | in_progress | completed | failed"
         string model
         string error
+        datetime created_at
         datetime started_at
         datetime completed_at
     }

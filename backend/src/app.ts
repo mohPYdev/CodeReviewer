@@ -12,13 +12,23 @@ import { createRequireAuth } from './middleware/require-auth.ts';
 import { AuthRepository } from './modules/auth/auth.repository.ts';
 import { createAuthRouter } from './modules/auth/auth.routes.ts';
 import { AuthService } from './modules/auth/auth.service.ts';
+import { ReviewRepository } from './modules/reviews/review.repository.ts';
+import { SnippetRepository } from './modules/snippets/snippet.repository.ts';
+import { createSnippetRouter } from './modules/snippets/snippet.routes.ts';
+import { SnippetService } from './modules/snippets/snippet.service.ts';
 
-export type AppDeps = { config: Config; db: DB; logger: Logger };
+export type AppDeps = {
+  config: Config;
+  db: DB;
+  logger: Logger;
+  /** Notified when a review is queued (wired to the review worker). */
+  onReviewQueued?: (reviewId: number) => void;
+};
 
 const REQUEST_ID_PATTERN = /^[\w-]{1,64}$/;
 
 /** Builds the Express app from injected dependencies so tests can supply their own. */
-export function createApp({ config, db, logger }: AppDeps): express.Express {
+export function createApp({ config, db, logger, onReviewQueued }: AppDeps): express.Express {
   const authService = new AuthService({
     repository: new AuthRepository(db),
     logger,
@@ -26,6 +36,13 @@ export function createApp({ config, db, logger }: AppDeps): express.Express {
     scryptParams: config.passwordHashing,
   });
   const requireAuth = createRequireAuth(authService);
+  const snippetService = new SnippetService({
+    db,
+    snippets: new SnippetRepository(db),
+    reviews: new ReviewRepository(db),
+    logger,
+    onReviewQueued,
+  });
 
   const app = express();
 
@@ -67,6 +84,7 @@ export function createApp({ config, db, logger }: AppDeps): express.Express {
   });
 
   app.use('/api/auth', createAuthRouter({ authService, requireAuth, config }));
+  app.use('/api/snippets', createSnippetRouter({ snippetService, requireAuth }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

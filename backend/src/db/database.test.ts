@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createLogger } from '../lib/logger.ts';
 import { migrate, openDatabase } from './database.ts';
+import { migrations } from './migrations.ts';
 
 const logger = createLogger({ level: 'silent' });
 
@@ -12,6 +13,8 @@ describe('migrate', () => {
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all();
     assert.ok(tables.includes('users'));
     assert.ok(tables.includes('sessions'));
+    assert.ok(tables.includes('snippets'));
+    assert.ok(tables.includes('reviews'));
   });
 
   it('is idempotent', () => {
@@ -19,7 +22,7 @@ describe('migrate', () => {
     migrate(db, logger);
     migrate(db, logger);
     const count = db.prepare('SELECT COUNT(*) FROM schema_migrations').pluck().get();
-    assert.equal(count, 1);
+    assert.equal(count, migrations.length);
   });
 
   it('rolls back a failing migration and records nothing', () => {

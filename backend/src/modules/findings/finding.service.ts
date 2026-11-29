@@ -15,13 +15,13 @@ export class FindingService {
     this.#now = deps.now ?? (() => new Date());
   }
 
-  /** Accept, dismiss, or reopen a finding. Only the snippet owner may do this. */
+  /**
+   * Accept, dismiss, or reopen a finding. Any authenticated user may triage (shared workspace);
+   * who did it is recorded and shown.
+   */
   resolve(findingId: number, resolution: FindingResolution, user: AuthUser): Finding {
     const finding = this.#findings.findById(findingId);
     if (!finding) throw Errors.notFound('Finding not found');
-    if (this.#findings.findSnippetOwnerId(findingId) !== user.id) {
-      throw Errors.forbidden('Only the snippet owner can resolve findings');
-    }
 
     if (finding.resolution !== resolution) {
       this.#findings.setResolution(findingId, resolution, user.id, this.#now());

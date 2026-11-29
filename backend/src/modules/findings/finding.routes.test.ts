@@ -17,7 +17,7 @@ async function setup() {
 }
 
 describe('PATCH /api/findings/:id', () => {
-  it('lets the owner accept a finding, recording who and when', async () => {
+  it('accepts a finding, recording who and when', async () => {
     const { app, alice, finding } = await setup();
     assert.equal(finding.resolution, 'open');
 
@@ -29,6 +29,7 @@ describe('PATCH /api/findings/:id', () => {
 
     assert.equal(res.body.finding.resolution, 'accepted');
     assert.equal(res.body.finding.resolvedBy, alice.user.id);
+    assert.equal(res.body.finding.resolvedByName, alice.user.displayName);
     assert.ok(Date.parse(res.body.finding.resolvedAt));
   });
 
@@ -58,15 +59,18 @@ describe('PATCH /api/findings/:id', () => {
     assert.equal(reopened.body.finding.resolution, 'open');
     assert.equal(reopened.body.finding.resolvedBy, null);
     assert.equal(reopened.body.finding.resolvedAt, null);
+    assert.equal(reopened.body.finding.resolvedByName, null);
   });
 
-  it('forbids users who do not own the snippet', async () => {
+  it('lets any authenticated user triage, recording who did it', async () => {
     const { app, bob, finding } = await setup();
-    await request(app)
+    const res = await request(app)
       .patch(`/api/findings/${finding.id}`)
       .set('Cookie', bob.cookie)
-      .send({ resolution: 'accepted' })
-      .expect(403);
+      .send({ resolution: 'dismissed' })
+      .expect(200);
+    assert.equal(res.body.finding.resolvedBy, bob.user.id);
+    assert.equal(res.body.finding.resolvedByName, bob.user.displayName);
   });
 
   it('validates input and existence', async () => {

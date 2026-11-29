@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Source** | Gitar Take-Home Eng Interview Assignment (`docs/`) |
-| **Status** | Draft v1.1 — adds authentication and finding discussion threads |
+| **Status** | Draft v1.2 — adds authentication, discussion threads, and technology stack |
 | **Effort budget** | 6–8 hours |
 
 ## 1. Purpose
@@ -101,14 +101,20 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 | NFR-7 | **Seed data:** a demo user is seeded so evaluators can log in immediately. |
 | NFR-8 | **Quality:** core logic (LLM output parsing, status transitions) covered by automated tests. |
 
-## 6. Technical Constraints
+## 6. Technology Stack
 
-| Layer | Constraint |
-|---|---|
-| Frontend | React (framework of choice) |
-| Backend | Any language/framework |
-| Database | Any persistent store |
-| AI | Any LLM provider |
+| Layer | Choice | Notes |
+|---|---|---|
+| Frontend | React | Framework (e.g. Vite) left to implementation. |
+| Backend | Node.js | REST API; also runs review jobs asynchronously. |
+| Database | SQLite | File-based, persisted on a mounted volume; schema managed via migrations. |
+| AI provider | Claude (Anthropic API) | Official `@anthropic-ai/sdk`; model `claude-opus-5-5` (configurable via env). |
+
+**AI integration requirements**
+- Findings are obtained via **structured outputs** (`output_config.format` with a JSON schema mirroring §3 Finding), so responses are schema-valid by construction; the backend still validates line ranges (FR-8).
+- Snippet code is passed as clearly delimited data in the user message, never as instructions.
+- Handle non-success outcomes explicitly: `stop_reason` of `refusal` or `max_tokens`, rate limits (429), and server errors map to a `failed` review with a readable message (FR-7).
+- API key read from `ANTHROPIC_API_KEY`; model ID and request timeout configurable via environment.
 
 ## 7. Deliverables
 

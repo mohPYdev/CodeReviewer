@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding } from '../api/reviews.ts';
 import { grammarFor } from '../snippets/highlight/prism.ts';
-import { countBySeverity, findingsByStartLine, lineLabel, mostSevere } from './finding-display.ts';
+import { countBySeverity, lineLabel, mostSevere } from './finding-display.ts';
 import { REVIEW_POLL_INTERVAL_MS, reviewPollInterval } from './hooks.ts';
 
 const ALL_LANGUAGES = [
@@ -34,9 +34,8 @@ describe('finding display helpers', () => {
     );
   });
 
-  it('groups findings by start line and counts severities', () => {
+  it('counts findings by severity', () => {
     const findings = [f({ id: 1, lineStart: 2 }), f({ id: 2, lineStart: 2, severity: 'warning' }), f({ id: 3, lineStart: 5 })];
-    expect([...findingsByStartLine(findings).keys()]).toEqual([2, 5]);
     expect(countBySeverity(findings)).toEqual({ critical: 0, warning: 1, info: 2 });
   });
 });

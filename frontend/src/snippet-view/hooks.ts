@@ -83,10 +83,12 @@ export function useResolveFinding(reviewId: number) {
   });
 }
 
-export function useComments(findingId: number) {
+/** Only fetched for threads that have replies, avoiding one request per empty thread. */
+export function useComments(findingId: number, enabled: boolean) {
   return useQuery({
     queryKey: commentKeys.list(findingId),
     queryFn: ({ signal }) => listComments(findingId, signal),
+    enabled,
   });
 }
 

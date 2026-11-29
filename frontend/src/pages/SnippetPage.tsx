@@ -3,17 +3,12 @@ import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/client.ts';
 import { useAuth } from '../auth/auth-context.ts';
 import { CodeView } from '../snippet-view/CodeView.tsx';
-import { FindingCard } from '../snippet-view/FindingCard.tsx';
-import { findingElementId, lineElementId } from '../snippet-view/finding-display.ts';
-import { ReviewPanel } from '../snippet-view/ReviewPanel.tsx';
+import { ReviewSummary } from '../snippet-view/ReviewSummary.tsx';
+import { ReviewThread } from '../snippet-view/ReviewThread.tsx';
+import { plural } from '../snippet-view/finding-display.ts';
 import { useReview, useSnippet } from '../snippet-view/hooks.ts';
 import { StatusBadge } from '../snippets/StatusBadge.tsx';
 import { formatDateTime, languageLabel } from '../snippets/display.ts';
-
-function scrollToElement(id: string): void {
-  // scrollIntoView is missing in some environments (e.g. jsdom).
-  document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-}
 
 export function SnippetPage() {
   const id = Number(useParams().id);
@@ -21,7 +16,7 @@ export function SnippetPage() {
   const snippet = useSnippet(id);
   const latestReview = snippet.data?.latestReview ?? null;
   const review = useReview(latestReview?.id, id);
-  const [selectedFindingId, setSelectedFindingId] = useState<number>();
+  const [highlightedFindingId, setHighlightedFindingId] = useState<number>();
 
   const notFound =
     !Number.isInteger(id) || id <= 0 || (snippet.error instanceof ApiError && snippet.error.status === 404);
@@ -49,11 +44,7 @@ export function SnippetPage() {
   const isOwner = user?.id === data.owner.id;
   // Findings belong to the latest review; hide them while a newer review is still running.
   const findings = review.data?.review.status === 'completed' ? review.data.findings : [];
-
-  const selectFinding = (findingId: number) => {
-    setSelectedFindingId(findingId);
-    scrollToElement(findingElementId(findingId));
-  };
+  const openCount = findings.filter((f) => f.resolution === 'open').length;
 
   return (
     <section className="snippet-page">
@@ -63,49 +54,48 @@ export function SnippetPage() {
       <header className="snippet-header">
         <h1>{data.title}</h1>
         <p className="snippet-meta">
-          <span>{languageLabel(data.language)}</span>
-          <span>{data.lineCount} lines</span>
-          <span>by {data.owner.displayName}</span>
-          <time dateTime={data.createdAt}>{formatDateTime(data.createdAt)}</time>
           <StatusBadge status={data.reviewStatus} />
+          <span>
+            <strong>{data.owner.displayName}</strong> submitted{' '}
+            <time dateTime={data.createdAt}>{formatDateTime(data.createdAt)}</time>
+          </span>
         </p>
       </header>
 
-      <div className="snippet-layout">
-        <div className="snippet-code">
-          <CodeView
-            code={data.code}
-            language={data.language}
-            findings={findings}
-            selectedFindingId={selectedFindingId}
-            onSelectFinding={selectFinding}
-          />
-        </div>
-        <aside className="snippet-sidebar">
-          <ReviewPanel
-            snippetId={data.id}
-            latestReview={latestReview}
-            review={review.data}
-            reviewError={review.error}
-            canRequestReview={isOwner}
-          />
+      <ReviewSummary
+        snippetId={data.id}
+        latestReview={latestReview}
+        review={review.data}
+        reviewError={review.error}
+        canRequestReview={isOwner}
+      />
+
+      <div className="code-file">
+        <div className="code-file-header">
+          <span className="code-file-name">{languageLabel(data.language)}</span>
+          <span className="muted">{plural(data.lineCount, 'line')}</span>
           {findings.length > 0 && (
-            <ol className="finding-list" aria-label="Findings">
-              {findings.map((finding) => (
-                <li key={finding.id}>
-                  <FindingCard
-                    finding={finding}
-                    reviewId={finding.reviewId}
-                    canResolve={isOwner}
-                    selected={finding.id === selectedFindingId}
-                    onSelect={() => setSelectedFindingId(finding.id)}
-                    onShowLines={() => scrollToElement(lineElementId(finding.lineStart))}
-                  />
-                </li>
-              ))}
-            </ol>
+            <span className="muted code-file-findings">
+              {plural(findings.length, 'finding')} · {openCount} open
+            </span>
           )}
-        </aside>
+        </div>
+        <CodeView
+          code={data.code}
+          language={data.language}
+          findings={findings}
+          highlightedFindingId={highlightedFindingId}
+          renderThreads={(lineFindings) =>
+            lineFindings.map((finding) => (
+              <ReviewThread
+                key={finding.id}
+                finding={finding}
+                canResolve={isOwner}
+                onHighlight={setHighlightedFindingId}
+              />
+            ))
+          }
+        />
       </div>
     </section>
   );

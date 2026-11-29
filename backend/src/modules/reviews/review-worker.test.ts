@@ -69,6 +69,71 @@ describe('ReviewWorker', () => {
     );
   });
 
+  it('stores the run details of a completed review', async () => {
+    const { app, db, alice, analyzer, worker } = await setup();
+    analyzer.handler = async () => ({
+      model: 'claude-test',
+      findings: [finding({ lineStart: 2 }), finding({ lineStart: 99, lineEnd: 99 })],
+      meta: {
+        promptVersion: 'review-v1',
+        promptHash: 'a'.repeat(64),
+        requestedModel: 'claude-test',
+        servedModel: 'claude-test',
+        effort: 'medium',
+        stopReason: 'end_turn',
+        fallbackUsed: false,
+        messageId: 'msg_1',
+        requestId: 'req_1',
+        inputTokens: 100,
+        outputTokens: 20,
+        rawOutput: '{"findings":[]}',
+      },
+    });
+    const snippet = await createSnippet(app, alice.cookie, { code: 'a\nb\nc' });
+    await worker.drain();
+
+    const res = await request(app).get(`/api/reviews/${snippet.latestReview.id}`).set('Cookie', alice.cookie);
+    const run = res.body.review.run;
+    assert.equal(run.promptVersion, 'review-v1');
+    assert.equal(run.stopReason, 'end_turn');
+    assert.equal(run.fallbackUsed, false);
+    assert.equal(run.requestId, 'req_1');
+    assert.equal(run.inputTokens, 100);
+    assert.equal(run.droppedFindings, 1);
+    assert.ok(run.durationMs >= 0);
+    assert.equal(run.errorKind, null);
+    assert.ok(!('rawOutput' in run), 'raw output is not exposed by the API');
+    const raw = db.prepare('SELECT raw_output FROM reviews WHERE id = ?').pluck().get(snippet.latestReview.id);
+    assert.equal(raw, '{"findings":[]}');
+  });
+
+  it('stores what is known about a failed run', async () => {
+    const { app, db, alice, analyzer, worker } = await setup();
+    analyzer.handler = async () => {
+      throw new AnalysisError('refused', 'The AI declined to review this snippet.', {
+        meta: { promptVersion: 'review-v1', stopReason: 'refusal', servedModel: 'claude-test', inputTokens: 7 },
+      });
+    };
+    const snippet = await createSnippet(app, alice.cookie);
+    await worker.drain();
+
+    const row = db
+      .prepare('SELECT status, error_kind, stop_reason, input_tokens, model, duration_ms FROM reviews WHERE id = ?')
+      .get(snippet.latestReview.id) as Record<string, unknown>;
+    assert.equal(row.status, 'failed');
+    assert.equal(row.error_kind, 'refused');
+    assert.equal(row.stop_reason, 'refusal');
+    assert.equal(row.input_tokens, 7);
+    assert.equal(row.model, 'claude-test');
+    assert.equal(typeof row.duration_ms, 'number');
+  });
+
+  it('has no run details before the review runs', async () => {
+    const { app, alice } = await setup();
+    const snippet = await createSnippet(app, alice.cookie);
+    assert.equal(snippet.latestReview.run, null);
+  });
+
   it('completes with no findings when the code is clean', async () => {
     const { app, db, alice, worker } = await setup();
     const snippet = await createSnippet(app, alice.cookie);

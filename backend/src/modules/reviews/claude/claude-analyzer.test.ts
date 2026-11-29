@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createLogger } from '../../../lib/logger.ts';
 import { AnalysisError } from '../review.types.ts';
-import { ClaudeReviewAnalyzer, toAnalysisError } from './claude-analyzer.ts';
-import { SYSTEM_PROMPT, numberLines } from './review-prompt.ts';
+import { ClaudeReviewAnalyzer, PROMPT_HASH, toAnalysisError } from './claude-analyzer.ts';
+import { PROMPT_VERSION, SYSTEM_PROMPT, numberLines } from './review-prompt.ts';
 
 const logger = createLogger({ level: 'silent' });
 const INPUT = { title: 'Add', language: 'python', code: 'def add(a, b):\n    return a - b' };
@@ -32,7 +32,10 @@ function okResponse(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** A stand-in SDK client recording requests. */
+/**
+ * A stand-in SDK client recording requests. Mirrors the SDK's runtime behaviour (verified
+ * live), not its typings: beta.messages.parse() resolves to a plain promise.
+ */
 function stubClient(respond: () => Promise<unknown>) {
   const calls: Array<Record<string, unknown>> = [];
   const client = {
@@ -70,12 +73,28 @@ async function analysisErrorKind(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('ClaudeReviewAnalyzer', () => {
-  it('maps structured output to findings with model and usage', async () => {
-    const { client } = stubClient(async () => okResponse());
+  it('maps structured output to findings and records run details', async () => {
+    const response = okResponse();
+    const { client } = stubClient(async () => response);
     const result = await analyzer(client).analyze(INPUT);
+
+    assert.deepEqual(result.meta, {
+      promptVersion: PROMPT_VERSION,
+      promptHash: PROMPT_HASH,
+      requestedModel: 'claude-opus-5-5',
+      servedModel: 'claude-opus-5-5',
+      effort: 'medium',
+      stopReason: 'end_turn',
+      fallbackUsed: false,
+      messageId: 'msg_123',
+      requestId: null, // only known for API errors
+      inputTokens: 120,
+      outputTokens: 40,
+      rawOutput: JSON.stringify(response.parsed_output),
+    });
     assert.deepEqual(result, {
       model: 'claude-opus-5-5',
-      usage: { inputTokens: 120, outputTokens: 40 },
+      meta: result.meta,
       findings: [
         {
           lineStart: 2,
@@ -105,6 +124,38 @@ describe('ClaudeReviewAnalyzer', () => {
     const [message] = params.messages as Array<{ role: string; content: string }>;
     assert.equal(message.role, 'user');
     assert.match(message.content, /<snippet>\n1 \| def add\(a, b\):\n2 \|     return a - b\n<\/snippet>/);
+  });
+
+  it('detects when a fallback model answered', async () => {
+    const { client } = stubClient(async () =>
+      okResponse({
+        model: 'claude-opus-4-8',
+        usage: { input_tokens: 1, output_tokens: 1, iterations: [{ type: 'fallback_message' }] },
+      }),
+    );
+    const { meta } = await analyzer(client).analyze(INPUT);
+    assert.equal(meta?.fallbackUsed, true);
+    assert.equal(meta?.servedModel, 'claude-opus-4-8');
+    assert.equal(meta?.requestedModel, 'claude-opus-5-5');
+  });
+
+  it('keeps run details on refusals and API errors', async () => {
+    const refused = stubClient(async () => okResponse({ stop_reason: 'refusal', usage: { input_tokens: 9, output_tokens: 2 } }));
+    const refusal = await analyzer(refused.client).analyze(INPUT).catch((e) => e);
+    assert.equal(refusal.meta.stopReason, 'refusal');
+    assert.equal(refusal.meta.inputTokens, 9);
+
+    const headers = new Headers({ 'request-id': 'req_err' });
+    const failing = stubClient(async () => {
+      throw new Anthropic.InternalServerError(500, undefined, 'boom', headers);
+    });
+    const apiError = await analyzer(failing.client).analyze(INPUT).catch((e) => e);
+    assert.equal(apiError.meta.promptVersion, PROMPT_VERSION);
+    assert.equal(apiError.meta.requestId, 'req_err');
+  });
+
+  it('fingerprints the prompt and schema', () => {
+    assert.match(PROMPT_HASH, /^[0-9a-f]{64}$/);
   });
 
   it('tells the model to treat the snippet as untrusted data', () => {

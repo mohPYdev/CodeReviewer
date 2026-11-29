@@ -1,5 +1,5 @@
 import type { DB } from '../../db/database.ts';
-import type { ReviewStatus, ReviewSummary } from './review.types.ts';
+import type { ReviewRun, ReviewRunDetails, ReviewStatus, ReviewSummary } from './review.types.ts';
 
 type ReviewRow = {
   id: number;
@@ -11,10 +11,71 @@ type ReviewRow = {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
+  prompt_version: string | null;
+  prompt_hash: string | null;
+  requested_model: string | null;
+  effort: string | null;
+  stop_reason: string | null;
+  fallback_used: number | null;
+  message_id: string | null;
+  request_id: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  duration_ms: number | null;
+  dropped_findings: number | null;
+  error_kind: string | null;
 };
 
-const COLUMNS =
-  'id, snippet_id, requested_by, status, model, error, created_at, started_at, completed_at';
+// raw_output is deliberately excluded: it is for audits and evals, not API responses.
+const COLUMNS = `id, snippet_id, requested_by, status, model, error, created_at, started_at, completed_at,
+  prompt_version, prompt_hash, requested_model, effort, stop_reason, fallback_used, message_id,
+  request_id, input_tokens, output_tokens, duration_ms, dropped_findings, error_kind`;
+
+function toRunDetails(row: ReviewRow): ReviewRunDetails | null {
+  if (row.duration_ms === null) return null; // not run yet
+  return {
+    promptVersion: row.prompt_version,
+    promptHash: row.prompt_hash,
+    requestedModel: row.requested_model,
+    effort: row.effort,
+    stopReason: row.stop_reason,
+    fallbackUsed: row.fallback_used === null ? null : row.fallback_used === 1,
+    messageId: row.message_id,
+    requestId: row.request_id,
+    inputTokens: row.input_tokens,
+    outputTokens: row.output_tokens,
+    durationMs: row.duration_ms,
+    droppedFindings: row.dropped_findings,
+    errorKind: row.error_kind,
+  };
+}
+
+/** Column values for a finished run (undefined fields are stored as NULL). */
+function runParams(run: ReviewRun) {
+  return {
+    promptVersion: run.promptVersion ?? null,
+    promptHash: run.promptHash ?? null,
+    requestedModel: run.requestedModel ?? null,
+    effort: run.effort ?? null,
+    stopReason: run.stopReason ?? null,
+    fallbackUsed: run.fallbackUsed === undefined ? null : run.fallbackUsed ? 1 : 0,
+    messageId: run.messageId ?? null,
+    requestId: run.requestId ?? null,
+    inputTokens: run.inputTokens ?? null,
+    outputTokens: run.outputTokens ?? null,
+    durationMs: run.durationMs,
+    droppedFindings: run.droppedFindings ?? null,
+    errorKind: run.errorKind ?? null,
+    rawOutput: run.rawOutput ?? null,
+  };
+}
+
+const RUN_ASSIGNMENTS = `
+  prompt_version = @promptVersion, prompt_hash = @promptHash, requested_model = @requestedModel,
+  effort = @effort, stop_reason = @stopReason, fallback_used = @fallbackUsed,
+  message_id = @messageId, request_id = @requestId, input_tokens = @inputTokens,
+  output_tokens = @outputTokens, duration_ms = @durationMs, dropped_findings = @droppedFindings,
+  error_kind = @errorKind, raw_output = @rawOutput`;
 
 function toReview(row: ReviewRow): ReviewSummary {
   return {
@@ -27,6 +88,7 @@ function toReview(row: ReviewRow): ReviewSummary {
     createdAt: row.created_at,
     startedAt: row.started_at,
     completedAt: row.completed_at,
+    run: toRunDetails(row),
   };
 }
 
@@ -82,22 +144,30 @@ export class ReviewRepository {
     return row ? toReview(row) : undefined;
   }
 
-  markCompleted(id: number, model: string, now: Date): void {
+  markCompleted(id: number, model: string, now: Date, run: ReviewRun): void {
     this.#db
       .prepare(
-        `UPDATE reviews SET status = 'completed', model = ?, error = NULL, completed_at = ?
-         WHERE id = ? AND status = 'in_progress'`,
+        `UPDATE reviews SET status = 'completed', model = @model, error = NULL,
+           completed_at = @completedAt, ${RUN_ASSIGNMENTS}
+         WHERE id = @id AND status = 'in_progress'`,
       )
-      .run(model, now.toISOString(), id);
+      .run({ id, model, completedAt: now.toISOString(), ...runParams(run) });
   }
 
-  markFailed(id: number, error: string, now: Date): void {
+  markFailed(id: number, error: string, now: Date, run: ReviewRun): void {
     this.#db
       .prepare(
-        `UPDATE reviews SET status = 'failed', error = ?, completed_at = ?
-         WHERE id = ? AND status = 'in_progress'`,
+        `UPDATE reviews SET status = 'failed', error = @error, model = @model,
+           completed_at = @completedAt, ${RUN_ASSIGNMENTS}
+         WHERE id = @id AND status = 'in_progress'`,
       )
-      .run(error, now.toISOString(), id);
+      .run({ id, error, model: run.servedModel ?? null, completedAt: now.toISOString(), ...runParams(run) });
+  }
+
+  /** The model output exactly as parsed, for audits and evals; never part of API responses. */
+  findRawOutput(id: number): string | null {
+    const value = this.#db.prepare('SELECT raw_output FROM reviews WHERE id = ?').pluck().get(id);
+    return (value as string | null | undefined) ?? null;
   }
 
   /** Returns reviews orphaned by a crash/restart to the queue. Returns their snippet ids. */

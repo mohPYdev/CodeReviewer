@@ -149,36 +149,44 @@ export class ReviewWorker {
       const { findings: valid, dropped } = sanitizeFindings(result.findings, snippet.lineCount);
       if (dropped > 0) log.warn({ dropped }, 'Dropped findings with invalid line references');
 
+      const durationMs = Math.round(performance.now() - startedAt);
       db.transaction(() => {
         findings.insertMany(review.id, valid);
-        reviews.markCompleted(review.id, result.model, this.#now());
+        reviews.markCompleted(review.id, result.model, this.#now(), {
+          ...result.meta,
+          durationMs,
+          droppedFindings: dropped,
+        });
         snippets.setReviewStatus(review.snippetId, 'reviewed');
       })();
 
       log.info(
         {
           findings: valid.length,
+          dropped,
           model: result.model,
-          usage: result.usage,
-          durationMs: Math.round(performance.now() - startedAt),
+          promptVersion: result.meta?.promptVersion,
+          inputTokens: result.meta?.inputTokens,
+          outputTokens: result.meta?.outputTokens,
+          fallbackUsed: result.meta?.fallbackUsed,
+          durationMs,
         },
         'Review completed',
       );
     } catch (err) {
       const userMessage = err instanceof AnalysisError ? err.userMessage : UNEXPECTED_ERROR;
       const kind = err instanceof AnalysisError ? err.kind : 'unexpected';
+      const durationMs = Math.round(performance.now() - startedAt);
+      const meta = err instanceof AnalysisError ? err.meta : undefined;
       try {
         db.transaction(() => {
-          reviews.markFailed(review.id, userMessage, this.#now());
+          reviews.markFailed(review.id, userMessage, this.#now(), { ...meta, durationMs, errorKind: kind });
           snippets.setReviewStatus(review.snippetId, 'failed');
         })();
       } catch (dbErr) {
         log.error({ err: dbErr }, 'Could not record review failure');
       }
-      log.error(
-        { err, kind, durationMs: Math.round(performance.now() - startedAt) },
-        'Review failed',
-      );
+      log.error({ err, kind, stopReason: meta?.stopReason, durationMs }, 'Review failed');
     }
   }
 }

@@ -16,3 +16,5 @@ Running log of where AI helped or got things wrong. Source for the README's AI U
 | 2026-11-29 | Dependencies | npm pulled `@types/node` v26 while the runtime is Node 24; AI noticed the mismatch and pinned the types to v24. | Wrong, self-corrected |
 | 2026-11-29 | Docker | A `better-sqlite3` install fell back to compiling from source and failed (no Python in the slim image). AI added a build-toolchain stage to the backend Dockerfile so the image builds reliably. | Helped |
 | 2026-11-29 | Tooling | AI's first container command was run via PowerShell, which mangled nested quotes; switched to Bash. Minor time loss. | Wrong, self-corrected |
+| 2026-11-29 | Docker | Switching to a dev setup, AI tested hot reload instead of assuming it worked: file events from Windows bind mounts never reached the containers. Fixed with polling (nodemon legacy watch, Vite `usePolling`). | Helped |
+| 2026-11-29 | Docker | After adding nodemon, the backend crashed with `nodemon: not found` because Compose reused the stale anonymous `node_modules` volume. AI diagnosed it, used `-V`, and documented it in the README. | Wrong, self-corrected |

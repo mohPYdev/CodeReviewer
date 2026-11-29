@@ -9,7 +9,7 @@ import { ReviewWorker } from './modules/reviews/review-worker.ts';
 import { SnippetRepository } from './modules/snippets/snippet.repository.ts';
 
 const config = loadConfig();
-const logger = createLogger({ level: config.logLevel, pretty: config.env === 'development' });
+const logger = createLogger({ level: config.logLevel, pretty: config.logFormat === 'pretty' });
 
 const db = openDatabase(config.databasePath);
 migrate(db, logger);

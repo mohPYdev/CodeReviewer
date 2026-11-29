@@ -7,6 +7,8 @@ services:
         required: false
     environment:
       DATABASE_PATH: /app/data/app.db
+      # pretty for reading `docker compose logs`; json when shipping logs (observability profile).
+      LOG_FORMAT: ${LOG_FORMAT:-pretty}
     volumes:
       - ./backend:/app
       - /app/node_modules
@@ -32,5 +34,40 @@ services:
       backend:
         condition: service_healthy
 
+  # --- Log shipping (opt-in: docker compose --profile observability up) ---
+  # Alloy collects container logs -> Loki stores them -> Grafana searches them.
+
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: [observability]
+    volumes:
+      - loki-data:/loki # logs survive container rebuilds
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    profiles: [observability]
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [observability]
+    environment:
+      # Local development only: anonymous admin, bound to localhost below.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - loki
+
 volumes:
   db-data:
+  loki-data:

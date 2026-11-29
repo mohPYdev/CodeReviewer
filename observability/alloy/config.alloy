@@ -1,0 +1,49 @@
+// Collects this app's container logs from Docker and ships them to Loki.
+
+// Find running containers through the Docker socket.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// Keep only this app's services and label each stream with its Compose service name.
+discovery.relabel "app" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "backend|frontend"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "app" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.app.output
+  forward_to = [loki.process.backend_json.receiver]
+}
+
+// Backend lines are JSON (LOG_FORMAT=json). Promote the level to a label for cheap filtering;
+// all other fields stay in the line and are queried with `| json` in LogQL.
+// Non-JSON lines (e.g. Vite) pass through unchanged.
+loki.process "backend_json" {
+  stage.json {
+    expressions = { level = "level" }
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

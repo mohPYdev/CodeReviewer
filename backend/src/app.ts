@@ -12,7 +12,10 @@ import { createRequireAuth } from './middleware/require-auth.ts';
 import { AuthRepository } from './modules/auth/auth.repository.ts';
 import { createAuthRouter } from './modules/auth/auth.routes.ts';
 import { AuthService } from './modules/auth/auth.service.ts';
+import { FindingRepository } from './modules/reviews/finding.repository.ts';
 import { ReviewRepository } from './modules/reviews/review.repository.ts';
+import { createReviewRouter } from './modules/reviews/review.routes.ts';
+import { ReviewService } from './modules/reviews/review.service.ts';
 import { SnippetRepository } from './modules/snippets/snippet.repository.ts';
 import { createSnippetRouter } from './modules/snippets/snippet.routes.ts';
 import { SnippetService } from './modules/snippets/snippet.service.ts';
@@ -36,10 +39,14 @@ export function createApp({ config, db, logger, onReviewQueued }: AppDeps): expr
     scryptParams: config.passwordHashing,
   });
   const requireAuth = createRequireAuth(authService);
-  const snippetService = new SnippetService({
+  const snippets = new SnippetRepository(db);
+  const reviews = new ReviewRepository(db);
+  const snippetService = new SnippetService({ db, snippets, reviews, logger, onReviewQueued });
+  const reviewService = new ReviewService({
     db,
-    snippets: new SnippetRepository(db),
-    reviews: new ReviewRepository(db),
+    snippets,
+    reviews,
+    findings: new FindingRepository(db),
     logger,
     onReviewQueued,
   });
@@ -85,6 +92,7 @@ export function createApp({ config, db, logger, onReviewQueued }: AppDeps): expr
 
   app.use('/api/auth', createAuthRouter({ authService, requireAuth, config }));
   app.use('/api/snippets', createSnippetRouter({ snippetService, requireAuth }));
+  app.use('/api', createReviewRouter({ reviewService, requireAuth }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

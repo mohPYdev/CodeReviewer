@@ -15,7 +15,7 @@ _TBD — single command to run the app locally._
 | Database | SQLite |
 | AI | Claude (`@anthropic-ai/sdk`, structured outputs) |
 
-_TBD — how the pieces fit together and why._
+Data model and main flow: [docs/DESIGN.md](docs/DESIGN.md). _TBD — rationale._
 
 ## What I'd Do Differently
 

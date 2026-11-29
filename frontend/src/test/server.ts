@@ -17,8 +17,20 @@ export function apiError(status: number, code: string, message: string, details?
 }
 
 /** Default: nobody is signed in. Tests override handlers per scenario. */
+export const TEST_LANGUAGES = ['javascript', 'python', 'typescript'];
+
 export const server = setupServer(
   http.get('/api/auth/me', () => apiError(401, 'UNAUTHORIZED', 'Authentication required')),
+  http.get('/api/snippets/languages', () => HttpResponse.json({ languages: TEST_LANGUAGES })),
+  http.get('/api/snippets', ({ request }) => {
+    const url = new URL(request.url);
+    return HttpResponse.json({
+      snippets: [],
+      total: 0,
+      limit: Number(url.searchParams.get('limit')),
+      offset: Number(url.searchParams.get('offset')),
+    });
+  }),
 );
 
 /** Makes the session endpoint report a signed-in user. */

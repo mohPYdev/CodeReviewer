@@ -93,4 +93,20 @@ export const migrations: Migration[] = [
         ON reviews(snippet_id) WHERE status IN ('queued', 'in_progress');
     `,
   },
+  {
+    id: 4,
+    name: 'create_comments',
+    sql: `
+      CREATE TABLE comments (
+        id          INTEGER PRIMARY KEY,
+        finding_id  INTEGER NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
+        author_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body        TEXT    NOT NULL,
+        created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        edited_at   TEXT
+      );
+
+      CREATE INDEX idx_comments_finding_id ON comments(finding_id, id);
+    `,
+  },
 ];

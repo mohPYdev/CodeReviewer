@@ -3,7 +3,7 @@ import { loadConfig } from './config.ts';
 import { migrate, openDatabase } from './db/database.ts';
 import { createLogger } from './lib/logger.ts';
 import { ClaudeReviewAnalyzer } from './modules/reviews/claude/claude-analyzer.ts';
-import { FindingRepository } from './modules/reviews/finding.repository.ts';
+import { FindingRepository } from './modules/findings/finding.repository.ts';
 import { ReviewRepository } from './modules/reviews/review.repository.ts';
 import { ReviewWorker } from './modules/reviews/review-worker.ts';
 import { SnippetRepository } from './modules/snippets/snippet.repository.ts';

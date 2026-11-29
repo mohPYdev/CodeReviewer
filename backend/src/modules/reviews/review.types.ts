@@ -35,6 +35,8 @@ export type Finding = {
   resolvedBy: number | null;
   resolvedAt: string | null;
   createdAt: string;
+  /** Size of the finding's discussion thread. */
+  commentCount: number;
 };
 
 /** A finding as produced by an analyzer, before validation and persistence. */

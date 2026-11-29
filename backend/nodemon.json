@@ -1,0 +1,7 @@
+{
+  "watch": ["src"],
+  "ext": "ts,json",
+  "exec": "node src/index.ts",
+  "legacyWatch": true,
+  "signal": "SIGTERM"
+}

@@ -12,7 +12,12 @@ import { createRequireAuth } from './middleware/require-auth.ts';
 import { AuthRepository } from './modules/auth/auth.repository.ts';
 import { createAuthRouter } from './modules/auth/auth.routes.ts';
 import { AuthService } from './modules/auth/auth.service.ts';
-import { FindingRepository } from './modules/reviews/finding.repository.ts';
+import { CommentRepository } from './modules/comments/comment.repository.ts';
+import { createCommentRouter } from './modules/comments/comment.routes.ts';
+import { CommentService } from './modules/comments/comment.service.ts';
+import { FindingRepository } from './modules/findings/finding.repository.ts';
+import { createFindingRouter } from './modules/findings/finding.routes.ts';
+import { FindingService } from './modules/findings/finding.service.ts';
 import { ReviewRepository } from './modules/reviews/review.repository.ts';
 import { createReviewRouter } from './modules/reviews/review.routes.ts';
 import { ReviewService } from './modules/reviews/review.service.ts';
@@ -41,14 +46,21 @@ export function createApp({ config, db, logger, onReviewQueued }: AppDeps): expr
   const requireAuth = createRequireAuth(authService);
   const snippets = new SnippetRepository(db);
   const reviews = new ReviewRepository(db);
+  const findings = new FindingRepository(db);
   const snippetService = new SnippetService({ db, snippets, reviews, logger, onReviewQueued });
   const reviewService = new ReviewService({
     db,
     snippets,
     reviews,
-    findings: new FindingRepository(db),
+    findings,
     logger,
     onReviewQueued,
+  });
+  const findingService = new FindingService({ findings, logger });
+  const commentService = new CommentService({
+    comments: new CommentRepository(db),
+    findings,
+    logger,
   });
 
   const app = express();
@@ -93,6 +105,8 @@ export function createApp({ config, db, logger, onReviewQueued }: AppDeps): expr
   app.use('/api/auth', createAuthRouter({ authService, requireAuth, config }));
   app.use('/api/snippets', createSnippetRouter({ snippetService, requireAuth }));
   app.use('/api', createReviewRouter({ reviewService, requireAuth }));
+  app.use('/api/findings', createFindingRouter({ findingService, requireAuth }));
+  app.use('/api', createCommentRouter({ commentService, requireAuth }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

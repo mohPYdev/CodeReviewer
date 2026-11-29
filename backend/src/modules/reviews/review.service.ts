@@ -3,7 +3,7 @@ import { Errors } from '../../lib/errors.ts';
 import type { Logger } from '../../lib/logger.ts';
 import type { AuthUser } from '../auth/auth.types.ts';
 import type { SnippetRepository } from '../snippets/snippet.repository.ts';
-import type { FindingRepository } from './finding.repository.ts';
+import type { FindingRepository } from '../findings/finding.repository.ts';
 import type { ReviewRepository } from './review.repository.ts';
 import type { Finding, ReviewSummary } from './review.types.ts';
 

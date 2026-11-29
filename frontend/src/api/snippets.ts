@@ -2,6 +2,8 @@ import { apiRequest } from './client.ts';
 
 export type SnippetReviewStatus = 'queued' | 'in_progress' | 'reviewed' | 'failed';
 export type ReviewStatus = 'queued' | 'in_progress' | 'completed' | 'failed';
+/** Closed once every finding of the latest completed review is accepted or dismissed. */
+export type SnippetState = 'open' | 'closed';
 
 export type SnippetSummary = {
   id: number;
@@ -9,6 +11,8 @@ export type SnippetSummary = {
   language: string;
   lineCount: number;
   reviewStatus: SnippetReviewStatus;
+  state: SnippetState;
+  openFindingCount: number;
   createdAt: string;
   owner: { id: number; displayName: string };
 };
@@ -33,6 +37,7 @@ export type SnippetDetail = SnippetSummary & {
 export type SnippetFilters = {
   language?: string;
   status?: SnippetReviewStatus;
+  state?: SnippetState;
   mine?: boolean;
   limit: number;
   offset: number;
@@ -59,6 +64,7 @@ export function listSnippets(filters: SnippetFilters, signal?: AbortSignal): Pro
   const params = new URLSearchParams({ limit: String(filters.limit), offset: String(filters.offset) });
   if (filters.language) params.set('language', filters.language);
   if (filters.status) params.set('status', filters.status);
+  if (filters.state) params.set('state', filters.state);
   if (filters.mine) params.set('mine', 'true');
   return apiRequest<SnippetPage>(`/snippets?${params}`, { signal });
 }

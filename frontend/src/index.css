@@ -767,3 +767,41 @@ a.button {
 }
 
 .reply-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+/* Open / closed state */
+.state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.state-open { background: #1f883d; }
+.state-closed { background: #8250df; }
+
+.open-findings { margin-left: 0.5rem; font-size: 0.8rem; }
+
+.state-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.state-tab {
+  padding: 0.5rem 0.9rem;
+  border: none;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.state-tab:last-child { border-right: none; }
+.state-tab[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); font-weight: 600; }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SNIPPET_REVIEW_STATUSES, SUPPORTED_LANGUAGES } from './snippet.types.ts';
+import { SNIPPET_REVIEW_STATUSES, SNIPPET_STATES, SUPPORTED_LANGUAGES } from './snippet.types.ts';
 
 export const MAX_CODE_LENGTH = 50_000;
 export const MAX_CODE_LINES = 1_000;
@@ -26,6 +26,7 @@ export const createSnippetSchema = z.object({
 export const listSnippetsQuerySchema = z.object({
   language: z.enum(SUPPORTED_LANGUAGES).optional(),
   status: z.enum(SNIPPET_REVIEW_STATUSES).optional(),
+  state: z.enum(SNIPPET_STATES).optional(),
   mine: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),

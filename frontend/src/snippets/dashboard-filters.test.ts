@@ -10,14 +10,15 @@ import {
 
 describe('dashboard filters', () => {
   it('round-trips through the URL', () => {
-    const filters = { language: 'go', status: 'reviewed' as const, mine: true, page: 3 };
+    const filters = { language: 'go', status: 'reviewed' as const, state: 'closed' as const, mine: true, page: 3 };
     expect(parseFilters(toSearchParams(filters))).toEqual(filters);
   });
 
   it('ignores invalid URL values', () => {
-    expect(parseFilters(new URLSearchParams('status=bogus&page=-4&mine=yes'))).toEqual({
+    expect(parseFilters(new URLSearchParams('status=bogus&state=maybe&page=-4&mine=yes'))).toEqual({
       language: undefined,
       status: undefined,
+      state: undefined,
       mine: false,
       page: 1,
     });
@@ -43,6 +44,8 @@ describe('pendingPollInterval', () => {
       language: 'go',
       lineCount: 1,
       reviewStatus,
+      state: 'open',
+      openFindingCount: 0,
       createdAt: '',
       owner: { id: 1, displayName: 'A' },
     })),

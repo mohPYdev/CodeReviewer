@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
-import { listSnippets, snippetKeys } from '../api/snippets.ts';
+import { listSnippets, snippetKeys, type SnippetState } from '../api/snippets.ts';
+import { StateBadge } from '../snippets/StateBadge.tsx';
 import { StatusBadge } from '../snippets/StatusBadge.tsx';
 import {
   PAGE_SIZE,
@@ -12,6 +13,12 @@ import {
 } from '../snippets/dashboard-filters.ts';
 import { SNIPPET_STATUSES, STATUS_LABELS, formatDateTime, languageLabel } from '../snippets/display.ts';
 import { useLanguages } from '../snippets/use-languages.ts';
+
+const STATE_TABS: Array<{ label: string; value?: SnippetState }> = [
+  { label: 'All' },
+  { label: 'Open', value: 'open' },
+  { label: 'Closed', value: 'closed' },
+];
 
 export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -31,7 +38,7 @@ export function DashboardPage() {
     setSearchParams(toSearchParams({ ...filters, page: 1, ...changes }));
   }
 
-  const hasFilters = Boolean(filters.language || filters.status || filters.mine);
+  const hasFilters = Boolean(filters.language || filters.status || filters.state || filters.mine);
   const data = snippets.data;
   const firstItem = data ? data.offset + 1 : 0;
   const lastItem = data ? data.offset + data.snippets.length : 0;
@@ -47,6 +54,19 @@ export function DashboardPage() {
       </div>
 
       <form className="filters" role="search" aria-label="Filter snippets" onSubmit={(e) => e.preventDefault()}>
+        <div className="state-tabs" role="group" aria-label="Open or closed">
+          {STATE_TABS.map((tab) => (
+            <button
+              key={tab.label}
+              type="button"
+              className="state-tab"
+              aria-pressed={filters.state === tab.value}
+              onClick={() => updateFilters({ state: tab.value })}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
         <label>
           Language
           <select
@@ -119,6 +139,7 @@ export function DashboardPage() {
               <thead>
                 <tr>
                   <th scope="col">Title</th>
+                  <th scope="col">State</th>
                   <th scope="col">Language</th>
                   <th scope="col">Review status</th>
                   <th scope="col">Owner</th>
@@ -130,6 +151,14 @@ export function DashboardPage() {
                   <tr key={snippet.id}>
                     <td>
                       <Link to={`/snippets/${snippet.id}`}>{snippet.title}</Link>
+                    </td>
+                    <td>
+                      <StateBadge state={snippet.state} />
+                      {snippet.openFindingCount > 0 && (
+                        <span className="muted open-findings">
+                          {snippet.openFindingCount} open {snippet.openFindingCount === 1 ? 'finding' : 'findings'}
+                        </span>
+                      )}
                     </td>
                     <td>{languageLabel(snippet.language)}</td>
                     <td>

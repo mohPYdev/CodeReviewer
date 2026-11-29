@@ -89,12 +89,20 @@ function serveSnippet(
     if (status === 'failed' || status === 'queued' || status === 'in_progress') return status;
     return 'queued';
   };
+  // Mirrors the backend rule: closed once the completed review has no open findings.
+  const snippetState = () => {
+    const openFindingCount =
+      state.review?.status === 'completed' ? state.findings.filter((f) => f.resolution === 'open').length : 0;
+    const closed = state.review?.status === 'completed' && openFindingCount === 0;
+    return { state: closed ? ('closed' as const) : ('open' as const), openFindingCount };
+  };
   const snippet = (): SnippetDetail => ({
     id: 5,
     title: 'Divide',
     language: 'python',
     lineCount: 4,
     reviewStatus: snippetStatus(),
+    ...snippetState(),
     createdAt: '2026-11-29T10:00:00.000Z',
     owner: { id: owner.id, displayName: owner.displayName },
     code: CODE,
@@ -447,5 +455,29 @@ describe('snippet view: replies', () => {
     await user.click(within(card).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(within(card).queryByText('My edited reply')).not.toBeInTheDocument());
     expect(within(card).getByText('Reply from Bob')).toBeInTheDocument();
+  });
+});
+
+describe('snippet view: open/closed state', () => {
+  it('closes the snippet once every finding is handled, and reopens it', async () => {
+    signIn();
+    serveSnippet();
+    const { user, container } = renderApp('/snippets/5');
+    const badge = () => container.querySelector('.snippet-header .state-badge');
+
+    await screen.findByRole('button', { name: CRITICAL_CHIP });
+    expect(badge()).toHaveTextContent('Open');
+
+    let card = await openFinding(user, CRITICAL_CHIP);
+    await user.click(within(card).getByRole('button', { name: 'Accept' }));
+    await within(card).findByText('✓ Accepted by Alice');
+    expect(badge()).toHaveTextContent('Open'); // one finding still open
+
+    card = await openFinding(user, STYLE_CHIP);
+    await user.click(within(card).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(badge()).toHaveTextContent('Closed'));
+
+    await user.click(within(card).getByRole('button', { name: 'Reopen' }));
+    await waitFor(() => expect(badge()).toHaveTextContent('Open'));
   });
 });

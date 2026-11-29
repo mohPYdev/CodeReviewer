@@ -12,6 +12,8 @@ function snippet(overrides: Partial<SnippetSummary> = {}): SnippetSummary {
     language: 'python',
     lineCount: 3,
     reviewStatus: 'reviewed',
+    state: 'open',
+    openFindingCount: 2,
     createdAt: '2026-11-29T10:00:00.000Z',
     owner: { id: 1, displayName: 'Alice' },
     ...overrides,
@@ -84,15 +86,48 @@ describe('dashboard', () => {
     });
   });
 
+  it('shows each snippet’s open/closed state and open finding count', async () => {
+    signIn();
+    serveSnippets([snippet(), snippet({ id: 2, title: 'Done', state: 'closed', openFindingCount: 0 })]);
+    renderApp('/');
+
+    const rows = await screen.findAllByRole('row');
+    expect(within(rows[1]).getByText('Open')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('2 open findings')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('Closed')).toBeInTheDocument();
+    expect(within(rows[2]).queryByText(/open finding/)).not.toBeInTheDocument();
+  });
+
+  it('filters open and closed snippets', async () => {
+    signIn();
+    const requests = serveSnippets([snippet()]);
+    const { user } = renderApp('/');
+    await screen.findByRole('link', { name: 'Sum numbers' });
+    const tabs = screen.getByRole('group', { name: 'Open or closed' });
+    expect(within(tabs).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(tabs).getByRole('button', { name: 'Closed' }));
+    await waitFor(() => expect(requests.at(-1)!.get('state')).toBe('closed'));
+    expect(within(tabs).getByRole('button', { name: 'Closed' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(tabs).getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(requests.at(-1)!.get('state')).toBe('open'));
+
+    await user.click(within(tabs).getByRole('button', { name: 'All' }));
+    await waitFor(() => expect(requests.at(-1)!.get('state')).toBeNull());
+  });
+
   it('restores filters from the URL', async () => {
     signIn();
     const requests = serveSnippets([snippet()]);
-    renderApp('/?language=typescript&status=failed&mine=1&page=2');
+    renderApp('/?language=typescript&status=failed&state=closed&mine=1&page=2');
 
     await screen.findByRole('link', { name: 'Sum numbers' });
     expect(screen.getByLabelText('Language')).toHaveValue('typescript');
     expect(screen.getByLabelText('Status')).toHaveValue('failed');
     expect(screen.getByLabelText('Only my snippets')).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Closed' })).toHaveAttribute('aria-pressed', 'true');
+    expect(requests[0].get('state')).toBe('closed');
     expect(requests[0].get('offset')).toBe('20');
   });
 

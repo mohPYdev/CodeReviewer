@@ -7,6 +7,7 @@ import { ReviewMargin } from '../snippet-view/ReviewMargin.tsx';
 import { ReviewSummary } from '../snippet-view/ReviewSummary.tsx';
 import { plural } from '../snippet-view/finding-display.ts';
 import { useReview, useSnippet } from '../snippet-view/hooks.ts';
+import { StateBadge } from '../snippets/StateBadge.tsx';
 import { StatusBadge } from '../snippets/StatusBadge.tsx';
 import { formatDateTime, languageLabel } from '../snippets/display.ts';
 
@@ -56,6 +57,7 @@ export function SnippetPage() {
       <header className="snippet-header">
         <h1>{data.title}</h1>
         <p className="snippet-meta">
+          <StateBadge state={data.state} />
           <StatusBadge status={data.reviewStatus} />
           <span>
             <strong>{data.owner.displayName}</strong> submitted{' '}

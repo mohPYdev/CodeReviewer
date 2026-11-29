@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Source** | Gitar Take-Home Eng Interview Assignment (`docs/`) |
-| **Status** | Draft v1.4 — any user can triage findings |
+| **Status** | Draft v1.5 — snippet open/closed state |
 | **Effort budget** | 6–8 hours |
 
 ## 1. Purpose
@@ -87,7 +87,8 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 | ID | Requirement |
 |---|---|
 | FR-12 | Dashboard lists all snippets with owner and current review status. |
-| FR-13 | Dashboard supports filtering by language, review status, and "my snippets" (combinable). |
+| FR-13 | Dashboard supports filtering by language, review status, open/closed state, and "my snippets" (combinable). |
+| FR-S1 | Each snippet is **closed** once its latest review has completed and every finding is accepted or dismissed (a review with no findings counts); otherwise it is **open**. Derived on read, never stored. Re-running a review reopens it. Shown as a tag on the dashboard and snippet page. |
 
 ## 5. Non-Functional Requirements
 
@@ -147,7 +148,8 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 - [ ] Each finding shows line reference, severity, category, description, and optional fix, tied to its code lines.
 - [ ] Accepting/dismissing a finding persists across reload.
 - [ ] A failed LLM call surfaces a readable error and can be retried.
-- [ ] Dashboard filters by language and status work independently and together.
+- [ ] Dashboard filters by language, status, and open/closed work independently and together.
+- [ ] Accepting/dismissing the last open finding marks the snippet closed; reopening a finding or re-running the review marks it open.
 - [ ] Fresh clone + README command yields a running app.
 
 ## 10. Evaluation Priorities

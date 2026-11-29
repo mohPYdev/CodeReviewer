@@ -43,15 +43,6 @@ export function mostSevere(findings: Finding[]): Severity {
   );
 }
 
-/** Findings grouped by the line they start on, for gutter markers. */
-export function findingsByStartLine(findings: Finding[]): Map<number, Finding[]> {
-  const map = new Map<number, Finding[]>();
-  for (const finding of findings) {
-    map.set(finding.lineStart, [...(map.get(finding.lineStart) ?? []), finding]);
-  }
-  return map;
-}
-
 export function countBySeverity(findings: Finding[]): Record<Severity, number> {
   const counts: Record<Severity, number> = { critical: 0, warning: 0, info: 0 };
   for (const f of findings) counts[f.severity] += 1;

@@ -14,6 +14,12 @@ function acceptCredentials() {
   server.use(http.post('/api/auth/login', handler), http.post('/api/auth/register', handler));
 }
 
+/** The signed-in app shell: dashboard heading plus the user's name in the header. */
+async function expectSignedIn(displayName = 'Alice') {
+  expect(await screen.findByRole('heading', { name: 'Snippets' })).toBeInTheDocument();
+  expect(screen.getByRole('banner')).toHaveTextContent(displayName);
+}
+
 describe('routing', () => {
   it('sends signed-out users to the login page', async () => {
     renderApp('/');
@@ -23,7 +29,7 @@ describe('routing', () => {
   it('sends signed-in users away from the login page', async () => {
     signIn();
     renderApp('/login');
-    expect(await screen.findByRole('heading', { name: 'Welcome, Alice' })).toBeInTheDocument();
+    await expectSignedIn();
   });
 
   it('shows a retry screen when the server is unreachable', async () => {
@@ -33,7 +39,7 @@ describe('routing', () => {
 
     signIn();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { name: 'Welcome, Alice' })).toBeInTheDocument();
+    await expectSignedIn();
   });
 });
 
@@ -46,17 +52,17 @@ describe('login', () => {
     await user.type(screen.getByLabelText('Password'), 'password-123');
     await user.click(screen.getByRole('button', { name: 'Log in' }));
 
-    expect(await screen.findByRole('heading', { name: 'Welcome, Alice' })).toBeInTheDocument();
+    await expectSignedIn();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
   it('returns to the originally requested page after logging in', async () => {
     acceptCredentials();
-    const { user } = renderApp('/');
+    const { user } = renderApp('/snippets/new');
     await user.type(await screen.findByLabelText('Email'), 'alice@example.com');
     await user.type(screen.getByLabelText('Password'), 'password-123');
     await user.click(screen.getByRole('button', { name: 'Log in' }));
-    expect(await screen.findByRole('heading', { name: 'Welcome, Alice' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New snippet' })).toBeInTheDocument();
   });
 
   it('shows the server message for wrong credentials', async () => {
@@ -128,7 +134,7 @@ describe('signup', () => {
     acceptCredentials();
     const { user } = renderApp('/signup');
     await fillSignup(user);
-    expect(await screen.findByRole('heading', { name: 'Welcome, Bob' })).toBeInTheDocument();
+    await expectSignedIn('Bob');
   });
 
   it('checks passwords match before calling the server', async () => {

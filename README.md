@@ -15,6 +15,24 @@ Open http://localhost:5173. After changing dependencies, run `docker compose up 
 
 Run tests: `docker compose exec backend npm test` and `docker compose exec frontend npm test`
 
+### Logs (optional)
+
+Container logs are lost when containers are recreated. To keep and search them, start the log stack (Alloy → Loki → Grafana) with JSON logs:
+
+```sh
+LOG_FORMAT=json docker compose --profile observability up -d
+```
+
+Open Grafana at http://localhost:3001 → Explore → Loki. Example queries:
+
+```logql
+{service="backend", level=~"warn|error"}                       # problems
+{service="backend"} | json | msg="Review completed"            # finished reviews
+{service="backend"} | json | reqId="<id from X-Request-Id>"    # one request end to end
+```
+
+Each review's run details (prompt version, model, tokens, timings, stop reason) are also stored durably on the review row and returned by `GET /api/reviews/:id` as `review.run`.
+
 ## Architecture
 
 | Layer | Choice |

@@ -68,7 +68,12 @@ If Claude fails, the review still completes with Semgrep's results and says so. 
 
 ## What I'd Do Differently
 
-_TBD — with more time, or for production._
+### Next steps
+
+1. **Recognise the same finding across re-runs.** Today each review starts from scratch: re-running a snippet creates new findings, and earlier accept/dismiss decisions don't carry over. I'd give each finding a fingerprint, built from its Semgrep rule ID (or its category, for Claude findings) plus the normalised code of the lines it points at, rather than the line numbers, which shift when code changes. A new review would match its findings to the previous review's, de-duplicate them, and carry over their decisions and discussion. It would show only what's genuinely new, the way SonarQube tracks an issue across analyses. It would also make results more consistent between runs, and give a basis for measuring that consistency.
+2. **Learn from triage feedback.** Accept and dismiss decisions are stored but not yet used. I'd ask for a reason when dismissing ("False positive", "Intentional", "Won't fix"), similar to Qodo. Recent dismissals, with their reasons, would go back into the prompt as guidance, so Claude stops raising issues the team has already rejected. Fingerprints would let a finding that was dismissed before be suppressed automatically. I'd also track acceptance rate by category, severity and source (Claude vs Semgrep) to see where the reviewer is noisy and to measure whether prompt changes help.
+
+_More: TBD — with more time, or for production._
 
 ## AI Usage Log
 

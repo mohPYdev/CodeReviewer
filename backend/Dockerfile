@@ -7,8 +7,14 @@ RUN apt-get update \
 
 # Pinned so the same snippet always gets the same static analysis results.
 ARG SEMGREP_VERSION=1.187.0
+# Retried: a corrupted download fails pip's hash check, which pip itself doesn't retry
+# (seen once in a fresh, no-cache build).
 RUN python3 -m venv /opt/semgrep \
- && /opt/semgrep/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" \
+ && for attempt in 1 2 3; do \
+      /opt/semgrep/bin/pip install --no-cache-dir --retries 5 "semgrep==${SEMGREP_VERSION}" && break; \
+      if [ "$attempt" = 3 ]; then exit 1; fi; \
+      echo "Semgrep install failed (attempt $attempt), retrying"; sleep 5; \
+    done \
  && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep
 ENV SEMGREP_SEND_METRICS=off
 

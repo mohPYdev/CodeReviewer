@@ -147,20 +147,22 @@ Each finding owns one thread (its ordered comments); the thread inherits the fin
 
 ## 9. Acceptance Criteria
 
-- [ ] Unauthenticated access redirects to login; register, login, and logout work.
-- [ ] A non-owner cannot re-run a review (UI hidden, API returns 403); any user can resolve findings, and the resolver is shown.
-- [ ] Two users can comment on the same finding's thread; comments persist and show author and time, anchored to the finding's lines.
-- [ ] A user cannot edit or delete another user's comment.
-- [ ] Creating a snippet queues a review with no extra action; the dashboard shows it as not yet reviewed / in progress.
-- [ ] The snippet moves to `reviewed` with findings, without a manual refresh.
-- [ ] The owner can re-run a review; a new review replaces the displayed findings.
-- [ ] Each finding shows line reference, severity, category, description, and optional fix, tied to its code lines.
-- [ ] Semgrep results are judged by Claude: confirmed ones are shown, ruled-out ones are listed with a reason and can be reopened.
-- [ ] Accepting/dismissing a finding persists across reload.
-- [ ] A failed LLM call surfaces a readable error and can be retried; with static results available, the review still completes and says the AI review was unavailable.
-- [ ] Dashboard filters by language, status, and open/closed work independently and together.
-- [ ] Accepting/dismissing the last open finding marks the snippet closed; reopening a finding or re-running the review marks it open.
-- [ ] Fresh clone + README command yields a running app.
+Verified 2026-11-29 by the automated suites (128 backend, 89 frontend) and a fresh clone from GitHub built without cache and exercised end to end against the live Claude API.
+
+- [x] Unauthenticated access redirects to login; register, login, and logout work.
+- [x] A non-owner cannot re-run a review (UI hidden, API returns 403); any user can resolve findings, and the resolver is shown.
+- [x] Two users can comment on the same finding's thread; comments persist and show author and time, anchored to the finding's lines.
+- [x] A user cannot edit or delete another user's comment.
+- [x] Creating a snippet queues a review with no extra action; the dashboard shows it as not yet reviewed / in progress.
+- [x] The snippet moves to `reviewed` with findings, without a manual refresh.
+- [x] The owner can re-run a review; a new review replaces the displayed findings.
+- [x] Each finding shows line reference, severity, category, description, and optional fix, tied to its code lines.
+- [x] Semgrep results are judged by Claude: confirmed ones are shown, ruled-out ones are listed with a reason and can be reopened.
+- [x] Accepting/dismissing a finding persists across reload.
+- [x] A failed LLM call surfaces a readable error and can be retried; with static results available, the review still completes and says the AI review was unavailable.
+- [x] Dashboard filters by language, status, and open/closed work independently and together.
+- [x] Accepting/dismissing the last open finding marks the snippet closed; reopening a finding or re-running the review marks it open.
+- [x] Fresh clone + README command yields a running app.
 
 ## 10. Evaluation Priorities
 

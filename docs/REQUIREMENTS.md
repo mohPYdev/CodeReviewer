@@ -164,6 +164,3 @@ Verified 2026-11-29 by the automated suites (128 backend, 89 frontend) and a fre
 - [x] Accepting/dismissing the last open finding marks the snippet closed; reopening a finding or re-running the review marks it open.
 - [x] Fresh clone + README command yields a running app.
 
-## 10. Evaluation Priorities
-
-Decision quality over feature count; clear trade-offs documented; thoughtful, critical use of AI tooling. Be prepared to walk through design choices in a follow-up discussion.
